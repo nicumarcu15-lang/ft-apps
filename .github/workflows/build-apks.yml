@@ -1,0 +1,77 @@
+name: Build FT Android APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-client-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Prepare Client web assets
+        run: |
+          mkdir -p client-app/www
+          cp ft-client.html client-app/www/index.html
+
+      - name: Init Capacitor & Build FT Client APK
+        working-directory: client-app
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "FT Client" "com.folkestonetransfers.client" --web-dir www
+          npx cap add android
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: Upload FT-Client.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: FT-Client-APK
+          path: client-app/android/app/build/outputs/apk/debug/app-debug.apk
+
+  build-operator-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Prepare Operator web assets
+        run: |
+          mkdir -p operator-app/www
+          cp ft-operator.html operator-app/www/index.html
+
+      - name: Init Capacitor & Build FT Operator APK
+        working-directory: operator-app
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "FT Operator" "com.folkestonetransfers.operator" --web-dir www
+          npx cap add android
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: Upload FT-Operator.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: FT-Operator-APK
+          path: operator-app/android/app/build/outputs/apk/debug/app-debug.apk
