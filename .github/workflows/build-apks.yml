@@ -27,11 +27,14 @@ jobs:
 
       - name: Init Capacitor & Build FT Client APK
         working-directory: client-app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_CLIENT_JSON }}
         run: |
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications
           npx cap init "FT Client" "com.folkestonetransfers.client" --web-dir www
           npx cap add android
+          echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
 
@@ -62,11 +65,14 @@ jobs:
 
       - name: Init Capacitor & Build FT Operator APK
         working-directory: operator-app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_OPERATOR_JSON }}
         run: |
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications
           npx cap init "FT Operator" "com.folkestonetransfers.operator" --web-dir www
           npx cap add android
+          echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
 
