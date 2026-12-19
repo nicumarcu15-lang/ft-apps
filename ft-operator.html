@@ -24,16 +24,16 @@
   <header class="bg-navy-900 text-white px-4 py-4 shadow-md sticky top-0 z-20">
     <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-navy-900 font-black text-sm">OP</div>
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-navy-900 font-black text-sm">FT</div>
         <div>
-          <h1 class="text-base font-extrabold leading-none">Folkestone<span class="text-gold-400">Transfers</span></h1>
-          <p class="text-[10px] uppercase tracking-widest text-slate-300 mt-0.5">Operator Dispatch</p>
+          <h1 class="text-base font-extrabold leading-none">FT <span class="text-gold-400">Operator</span></h1>
+          <p class="text-[10px] uppercase tracking-widest text-slate-300 mt-0.5">Dispatch Panel</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5">
-        <button id="sound-btn" onclick="toggleSound()" class="bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition">🔔 On</button>
+        <button type="button" id="sound-btn" onclick="toggleSound()" class="bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition">🔔 On</button>
+        <button type="button" onclick="loadBookings(true)" class="bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition">↻</button>
         <span id="api-status" class="text-[10px] font-bold px-2 py-1 rounded-full bg-amber-500/20 text-amber-300">Connecting...</span>
-        <button onclick="loadBookings(true)" class="bg-white/10 hover:bg-white/20 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">↻</button>
       </div>
     </div>
   </header>
@@ -41,19 +41,19 @@
   <!-- Filters -->
   <div class="bg-white border-b border-slate-200 px-4 py-2.5 sticky top-[68px] z-10">
     <div class="max-w-lg mx-auto flex gap-2 overflow-x-auto pb-0.5">
-      <button onclick="setFilter('All')" data-filter="All" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-navy-900 text-white shrink-0">All</button>
-      <button onclick="setFilter('Pending')" data-filter="Pending" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 shrink-0">Pending</button>
-      <button onclick="setFilter('Accepted')" data-filter="Accepted" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 shrink-0">Accepted</button>
-      <button onclick="setFilter('Driver Arrived')" data-filter="Driver Arrived" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 shrink-0">Arrived</button>
-      <button onclick="setFilter('Passenger on Board')" data-filter="Passenger on Board" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 shrink-0">On Board</button>
-      <button onclick="setFilter('Completed')" data-filter="Completed" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 shrink-0">Completed</button>
+      <button type="button" onclick="setFilter('All')" data-filter="All" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-navy-900 text-white whitespace-nowrap">All</button>
+      <button type="button" onclick="setFilter('Pending')" data-filter="Pending" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Pending</button>
+      <button type="button" onclick="setFilter('Accepted')" data-filter="Accepted" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Accepted</button>
+      <button type="button" onclick="setFilter('Driver Arrived')" data-filter="Driver Arrived" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Driver Arrived</button>
+      <button type="button" onclick="setFilter('Passenger on Board')" data-filter="Passenger on Board" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Passenger on Board</button>
+      <button type="button" onclick="setFilter('Completed')" data-filter="Completed" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Completed</button>
     </div>
   </div>
 
   <!-- Main Content -->
   <main class="flex-1 max-w-lg w-full mx-auto p-4 space-y-3 pb-12">
-    <div id="alert-banner" class="hidden p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold text-center shadow-sm">
-      🚨 Rezervare nouă! Verifică lista Pending.
+    <div id="alert-banner" class="hidden p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold text-center">
+      🔔 Rezervare nouă! Verifică lista Pending.
     </div>
     <div id="error-box" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"></div>
     <div id="bookings-list" class="space-y-3">
@@ -66,7 +66,49 @@
     let allBookings = [];
     let currentFilter = 'All';
     let soundEnabled = true;
-    let knownPendingRefs = null; // null la prima încărcare ca să nu sune pentru rezervările vechi
+    let knownPendingRefs = null;
+
+    const STATUS_STYLES = {
+      'Pending': 'bg-amber-100 text-amber-800 border-amber-200',
+      'Accepted': 'bg-blue-100 text-blue-800 border-blue-200',
+      'Driver Arrived': 'bg-purple-100 text-purple-800 border-purple-200',
+      'Passenger on Board': 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      'Completed': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      'Cancelled': 'bg-rose-100 text-rose-800 border-rose-200'
+    };
+
+    const STATUS_ACTIONS = [
+      'Accepted',
+      'Driver Arrived',
+      'Passenger on Board',
+      'Completed',
+      'Cancelled'
+    ];
+
+    function setApiStatus(state, text) {
+      const el = document.getElementById('api-status');
+      if (!el) return;
+      el.textContent = text;
+      if (state === 'live') {
+        el.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
+      } else if (state === 'offline') {
+        el.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-rose-500/20 text-rose-300';
+      } else {
+        el.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-amber-500/20 text-amber-300';
+      }
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('error-box');
+      if (!box) return;
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function clearError() {
+      const box = document.getElementById('error-box');
+      if (box) box.classList.add('hidden');
+    }
 
     async function registerOperatorPush() {
       const cap = window.Capacitor;
@@ -99,12 +141,6 @@
           });
         });
 
-        push.addListener('pushNotificationReceived', () => {
-          playAlertSound();
-          showNewBookingBanner();
-          loadBookings(false);
-        });
-
         await push.register();
       } catch (err) {
         console.warn('Operator push setup failed:', err);
@@ -117,37 +153,32 @@
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         const ctx = new AudioCtx();
         const now = ctx.currentTime;
-
-        // Două bip-uri clare de alertă
-        [0, 0.25].forEach(offset => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(880, now + offset);
-          gain.gain.setValueAtTime(0.35, now + offset);
-          gain.gain.exponentialRampToValueAtTime(0.01, now + offset + 0.18);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + offset);
-          osc.stop(now + offset + 0.2);
-        });
-
-        setTimeout(() => ctx.close(), 700);
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(740, now);
+        osc.frequency.setValueAtTime(980, now + 0.14);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.36);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.38);
+        setTimeout(() => ctx.close(), 500);
       } catch (e) {
         console.log('Audio blocked:', e);
       }
-      if (navigator.vibrate) {
-        navigator.vibrate([250, 100, 250]);
-      }
+      if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
     }
 
     function toggleSound() {
       soundEnabled = !soundEnabled;
       const btn = document.getElementById('sound-btn');
+      if (!btn) return;
       if (soundEnabled) {
         btn.textContent = '🔔 On';
         btn.className = 'bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition';
-        playAlertSound(); // test rapid + deblochează audio pe Android
+        playAlertSound();
       } else {
         btn.textContent = '🔕 Off';
         btn.className = 'bg-white/10 text-slate-300 text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition';
@@ -156,9 +187,156 @@
 
     function showNewBookingBanner() {
       const banner = document.getElementById('alert-banner');
+      if (!banner) return;
       banner.classList.remove('hidden');
       setTimeout(() => banner.classList.add('hidden'), 6000);
     }
 
     function formatGBP(n) {
-      return Number.isInteger(Number(n)) ? `£${n}` : `£${Number(n
+      const num = Number(n || 0);
+      return Number.isInteger(num) ? `£${num}` : `£${num.toFixed(2)}`;
+    }
+
+    function setFilter(status) {
+      currentFilter = status;
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        if (btn.dataset.filter === status) {
+          btn.className = 'filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-navy-900 text-white whitespace-nowrap';
+        } else {
+          btn.className = 'filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap';
+        }
+      });
+      renderBookings();
+    }
+
+    function formatDateTime(iso) {
+      if (!iso) return 'N/A';
+      try {
+        return new Date(iso).toLocaleString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      } catch {
+        return iso;
+      }
+    }
+
+    function renderBookings() {
+      const container = document.getElementById('bookings-list');
+      if (!container) return;
+
+      const filtered = currentFilter === 'All'
+        ? allBookings
+        : allBookings.filter((b) => b.status === currentFilter);
+
+      if (!filtered.length) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-500 py-10 bg-white rounded-2xl border border-slate-200">No bookings in "${currentFilter}".</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((b) => {
+        const badgeClass = STATUS_STYLES[b.status] || 'bg-slate-100 text-slate-700 border-slate-200';
+        const phone = String(b.customer_phone || '').replace(/[^0-9+]/g, '');
+        const waDigits = phone.replace(/^\+/, '').replace(/^0/, '44');
+
+        const buttons = STATUS_ACTIONS.map((st) => {
+          const active = b.status === st;
+          const btnClass = active
+            ? 'bg-navy-900 text-white border-navy-900'
+            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+          return `<button type="button" onclick="updateBookingStatus('${b.ref}', '${st}')" class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition ${btnClass}">${st}</button>`;
+        }).join('');
+
+        return `
+          <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-sm font-black text-navy-900">${b.ref || 'FT-?'}</div>
+                <div class="text-[11px] text-slate-500">${formatDateTime(b.pickup_datetime)}</div>
+              </div>
+              <div class="text-right">
+                <span class="inline-block text-[10px] font-bold px-2.5 py-1 rounded-full border ${badgeClass}">${b.status || 'Pending'}</span>
+                <div class="text-sm font-black text-navy-900 mt-1">${formatGBP(b.total_price)}</div>
+              </div>
+            </div>
+
+            <div class="text-xs space-y-1 text-slate-700 border-t border-slate-100 pt-2">
+              <div><strong>Client:</strong> ${b.customer_name || '-'} ${b.passengers ? `(${b.passengers} pax, ${b.luggage || 0} bags)` : ''}</div>
+              <div><strong>From:</strong> ${b.pickup_address || '-'}, ${b.pickup_city || 'Folkestone'} ${b.pickup_postcode || ''}</div>
+              <div><strong>To:</strong> ${b.destination_name || b.destination_code || '-'} ${b.terminal && b.terminal !== 'N/A' ? `(${b.terminal})` : ''}</div>
+              ${b.flight_number ? `<div><strong>Flight:</strong> ${b.flight_number}</div>` : ''}
+            </div>
+
+            <div class="flex gap-2">
+              ${phone ? `<a href="tel:${phone}" class="flex-1 text-center py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 text-xs font-bold">📞 Call</a>` : ''}
+              ${waDigits ? `<a href="https://wa.me/${waDigits}" target="_blank" rel="noopener" class="flex-1 text-center py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">💬 WhatsApp</a>` : ''}
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+              ${buttons}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    async function loadBookings(manual = false) {
+      if (manual) clearError();
+      try {
+        const res = await fetch(`${API_BASE}/api/bookings`, { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || 'Failed to load bookings');
+        }
+
+        const list = Array.isArray(data.bookings) ? data.bookings : [];
+        allBookings = list;
+
+        const pendingRefs = new Set(list.filter((b) => b.status === 'Pending').map((b) => b.ref));
+        if (knownPendingRefs !== null) {
+          const hasNewPending = [...pendingRefs].some((ref) => !knownPendingRefs.has(ref));
+          if (hasNewPending) {
+            showNewBookingBanner();
+            playAlertSound();
+          }
+        }
+        knownPendingRefs = pendingRefs;
+
+        setApiStatus('live', 'Live');
+        clearError();
+        renderBookings();
+      } catch (err) {
+        console.warn('loadBookings error:', err);
+        setApiStatus('offline', 'Offline');
+        showError('Nu pot încărca rezervările de la server.');
+      }
+    }
+
+    async function updateBookingStatus(ref, status) {
+      clearError();
+      try {
+        const res = await fetch(`${API_BASE}/api/bookings/${encodeURIComponent(ref)}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status })
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || 'Status update failed');
+        }
+        await loadBookings(false);
+      } catch (err) {
+        showError(`Eroare la actualizarea statusului pentru ${ref}: ${err.message}`);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadBookings(false);
+      registerOperatorPush();
+      setInterval(() => loadBookings(false), 15000);
+    });
+  </script>
+</body>
+</html>
