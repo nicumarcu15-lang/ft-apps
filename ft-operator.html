@@ -68,6 +68,49 @@
     let soundEnabled = true;
     let knownPendingRefs = null; // null la prima încărcare ca să nu sune pentru rezervările vechi
 
+    async function registerOperatorPush() {
+      const cap = window.Capacitor;
+      const push = cap?.Plugins?.PushNotifications;
+      if (!cap?.isNativePlatform?.() || !push) return;
+
+      try {
+        const perm = await push.requestPermissions();
+        if (perm.receive !== 'granted') return;
+
+        await push.createChannel({
+          id: 'ft_alerts',
+          name: 'Folkestone Transfers Alerts',
+          importance: 5,
+          sound: 'default'
+        });
+
+        push.addListener('registration', async (tokenObj) => {
+          const deviceId = localStorage.getItem('ft_op_device_id') || crypto.randomUUID();
+          localStorage.setItem('ft_op_device_id', deviceId);
+
+          await fetch(`${API_BASE}/api/push/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              role: 'operator',
+              device_id: deviceId,
+              token: tokenObj.value
+            })
+          });
+        });
+
+        push.addListener('pushNotificationReceived', () => {
+          playAlertSound();
+          showNewBookingBanner();
+          loadBookings(false);
+        });
+
+        await push.register();
+      } catch (err) {
+        console.warn('Operator push setup failed:', err);
+      }
+    }
+
     function playAlertSound() {
       if (!soundEnabled) return;
       try {
@@ -118,174 +161,4 @@
     }
 
     function formatGBP(n) {
-      return Number.isInteger(Number(n)) ? `£${n}` : `£${Number(n).toFixed(2)}`;
-    }
-
-    function formatDateTime(iso) {
-      const d = new Date(iso);
-      if (isNaN(d.getTime())) return iso;
-      return d.toLocaleString('en-GB', {
-        weekday: 'short', day: '2-digit', month: 'short',
-        hour: '2-digit', minute: '2-digit'
-      });
-    }
-
-    function statusBadgeClass(status) {
-      switch (status) {
-        case 'Pending': return 'bg-amber-100 text-amber-800 border-amber-200';
-        case 'Accepted': return 'bg-blue-100 text-blue-800 border-blue-200';
-        case 'Driver Arrived': return 'bg-purple-100 text-purple-800 border-purple-200';
-        case 'Passenger on Board': return 'bg-indigo-100 text-indigo-800 border-indigo-200';
-        case 'Completed': return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-        case 'Cancelled': return 'bg-red-100 text-red-800 border-red-200';
-        default: return 'bg-slate-100 text-slate-700 border-slate-200';
-      }
-    }
-
-    function showError(msg) {
-      const box = document.getElementById('error-box');
-      if (!msg) {
-        box.classList.add('hidden');
-        box.textContent = '';
-      } else {
-        box.textContent = '⚠ ' + msg;
-        box.classList.remove('hidden');
-      }
-    }
-
-    function setFilter(f) {
-      currentFilter = f;
-      document.querySelectorAll('.filter-btn').forEach(btn => {
-        if (btn.dataset.filter === f) {
-          btn.className = 'filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-navy-900 text-white shrink-0';
-        } else {
-          btn.className = 'filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 shrink-0';
-        }
-      });
-      renderBookings();
-    }
-
-    async function loadBookings(isManual = false) {
-      const statusEl = document.getElementById('api-status');
-      if (isManual) showError('');
-      try {
-        const res = await fetch(`${API_BASE}/api/bookings`);
-        const data = await res.json();
-        if (!data.ok || !Array.isArray(data.bookings)) throw new Error(data.error || 'Failed to load bookings');
-
-        const currentPending = new Set(
-          data.bookings.filter(b => b.status === 'Pending').map(b => b.ref)
-        );
-
-        if (knownPendingRefs !== null) {
-          let hasNewPending = false;
-          currentPending.forEach(ref => {
-            if (!knownPendingRefs.has(ref)) hasNewPending = true;
-          });
-          if (hasNewPending) {
-            playAlertSound();
-            showNewBookingBanner();
-          }
-        }
-        knownPendingRefs = currentPending;
-
-        allBookings = data.bookings;
-        statusEl.textContent = `Live (${allBookings.length})`;
-        statusEl.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
-        renderBookings();
-      } catch (err) {
-        statusEl.textContent = 'Offline';
-        statusEl.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-red-500/20 text-red-300';
-        showError('Could not load bookings from ft-api.');
-      }
-    }
-
-    async function updateStatus(ref, newStatus) {
-      showError('');
-      try {
-        const res = await fetch(`${API_BASE}/api/bookings/${ref}/status`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: newStatus })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'Update failed');
-        const item = allBookings.find(b => b.ref === ref);
-        if (item) item.status = newStatus;
-        if (knownPendingRefs && newStatus !== 'Pending') knownPendingRefs.delete(ref);
-        renderBookings();
-      } catch (err) {
-        showError(`Error updating ${ref}: ${err.message}`);
-      }
-    }
-
-    function renderBookings() {
-      const container = document.getElementById('bookings-list');
-      const filtered = currentFilter === 'All'
-        ? allBookings
-        : allBookings.filter(b => b.status === currentFilter);
-
-      if (filtered.length === 0) {
-        container.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-xs text-slate-500 border border-slate-200">No bookings in "${currentFilter}".</div>`;
-        return;
-      }
-
-      container.innerHTML = filtered.map(b => {
-        const mapsQuery = encodeURIComponent(`${b.pickup_address}, ${b.pickup_city}, ${b.pickup_postcode}, UK`);
-        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
-        const smsText = encodeURIComponent(`Folkestone Transfers (${b.ref}): Your driver update for pickup at ${b.pickup_address}, ${b.pickup_postcode} to ${b.destination_name}.`);
-        const smsUrl = `sms:${b.customer_phone}?body=${smsText}`;
-        const cleanPhone = String(b.customer_phone || '').replace(/[^0-9+]/g, '');
-        const waPhone = cleanPhone.startsWith('0') ? '44' + cleanPhone.slice(1) : cleanPhone.replace('+', '');
-        const waUrl = `https://wa.me/${waPhone}?text=${smsText}`;
-
-        return `
-          <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="text-sm font-black text-navy-900">${b.ref}</span>
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadgeClass(b.status)}">${b.status}</span>
-                </div>
-                <div class="text-xs font-bold text-slate-700 mt-1">${formatDateTime(b.pickup_datetime)}</div>
-              </div>
-              <div class="text-right">
-                <div class="text-lg font-black text-gold-600">${formatGBP(b.total_price)}</div>
-                <div class="text-[10px] text-slate-400">${b.passengers} pax • ${b.luggage} bags</div>
-              </div>
-            </div>
-
-            <div class="bg-slate-50 rounded-xl p-3 text-xs space-y-1 border border-slate-100">
-              <div><strong>Client:</strong> ${b.customer_name} (${b.customer_phone})</div>
-              <div><strong>Pickup:</strong> ${b.pickup_address}, ${b.pickup_city}, <strong>${b.pickup_postcode}</strong></div>
-              <div><strong>To:</strong> ${b.destination_name}${b.terminal && b.terminal !== 'N/A' ? ` (${b.terminal})` : ''}</div>
-              ${b.flight_number ? `<div><strong>Flight:</strong> ${b.flight_number}</div>` : ''}
-            </div>
-
-            <!-- Quick Actions (Maps, SMS, WhatsApp, Call) -->
-            <div class="grid grid-cols-4 gap-1.5">
-              <a href="${mapsUrl}" target="_blank" rel="noopener" class="py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy-900 text-[11px] font-bold text-center">🗺 Maps</a>
-              <a href="${smsUrl}" class="py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy-900 text-[11px] font-bold text-center">💬 SMS</a>
-              <a href="${waUrl}" target="_blank" rel="noopener" class="py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold text-center">WA</a>
-              <a href="tel:${b.customer_phone}" class="py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy-900 text-[11px] font-bold text-center">📞 Call</a>
-            </div>
-
-            <!-- Status Workflow Buttons -->
-            <div class="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
-              ${b.status === 'Pending' ? `<button onclick="updateStatus('${b.ref}', 'Accepted')" class="flex-1 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Accept</button>` : ''}
-              ${b.status === 'Accepted' ? `<button onclick="updateStatus('${b.ref}', 'Driver Arrived')" class="flex-1 py-2 rounded-xl bg-purple-600 text-white text-xs font-bold">Driver Arrived</button>` : ''}
-              ${b.status === 'Driver Arrived' ? `<button onclick="updateStatus('${b.ref}', 'Passenger on Board')" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">On Board</button>` : ''}
-              ${b.status === 'Passenger on Board' ? `<button onclick="updateStatus('${b.ref}', 'Completed')" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Complete</button>` : ''}
-              ${b.status !== 'Completed' && b.status !== 'Cancelled' ? `<button onclick="updateStatus('${b.ref}', 'Cancelled')" class="px-3 py-2 rounded-xl bg-red-50 text-red-600 text-xs font-bold">Cancel</button>` : ''}
-            </div>
-          </article>
-        `;
-      }).join('');
-    }
-
-    loadBookings();
-    // Verificare automată la fiecare 15 secunde
-    setInterval(() => loadBookings(false), 15000);
-  </script>
-</body>
-</html>
+      return Number.isInteger(Number(n)) ? `£${n}` : `£${Number(n
