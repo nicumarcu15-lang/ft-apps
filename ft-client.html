@@ -22,7 +22,7 @@
 
   <!-- Header -->
   <header class="bg-navy-900 text-white px-4 py-4 shadow-md sticky top-0 z-20">
-    <div class="max-w-md mx-auto flex items-center justify-between">
+    <div class="max-w-md mx-auto flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-navy-900 font-black text-sm">FT</div>
         <div>
@@ -30,12 +30,49 @@
           <p class="text-[10px] uppercase tracking-widest text-slate-300 mt-0.5">Client Booking App</p>
         </div>
       </div>
-      <span id="api-status" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300">Connecting...</span>
+      <div class="flex items-center gap-1.5">
+        <button id="toggle-track-btn" onclick="openTrackView()" class="bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-lg transition">📍 Track</button>
+        <span id="api-status" class="text-[10px] font-bold px-2 py-1 rounded-full bg-amber-500/20 text-amber-300">Connecting...</span>
+      </div>
     </div>
   </header>
 
   <!-- Main Content -->
   <main class="flex-1 max-w-md w-full mx-auto p-4 pb-10 space-y-4">
+
+    <!-- Track Booking View (Hidden by default) -->
+    <section id="track-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold text-navy-900">Track Your Booking</h2>
+          <p class="text-xs text-slate-500">Live updates every 15 seconds</p>
+        </div>
+        <button id="client-sound-btn" onclick="toggleSound()" class="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2.5 py-1.5 rounded-lg">🔔 On</button>
+      </div>
+
+      <div class="flex gap-2">
+        <input type="text" id="track-ref-input" placeholder="e.g. FT-10533" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold uppercase outline-none focus:ring-2 focus:ring-gold-500">
+        <button type="button" onclick="checkTrackedBooking(true)" class="px-4 py-2.5 rounded-xl bg-navy-900 text-white text-xs font-bold">Check</button>
+      </div>
+
+      <div id="track-error" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"></div>
+      <div id="track-alert" class="hidden p-3 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold text-center">
+        🔔 Status updated!
+      </div>
+
+      <div id="track-result" class="hidden bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span id="track-res-ref" class="text-sm font-black text-navy-900">FT-00000</span>
+          <span id="track-res-status" class="text-[11px] font-bold px-2.5 py-1 rounded-full border bg-amber-100 text-amber-800 border-amber-200">Pending</span>
+        </div>
+        <div id="track-res-msg" class="text-[11px] font-semibold text-slate-600 pt-1"></div>
+        <div id="track-res-details" class="space-y-1 pt-2 border-t border-slate-200 text-slate-700"></div>
+      </div>
+
+      <button type="button" onclick="closeTrackView()" class="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 font-bold text-sm">
+        ← Back to Booking Form
+      </button>
+    </section>
 
     <!-- Success View (Hidden until booking is submitted) -->
     <section id="success-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-6 text-center space-y-4">
@@ -45,6 +82,9 @@
       <div id="conf-ref" class="text-2xl font-black text-gold-600 tracking-wide">FT-00000</div>
       <div id="conf-summary" class="bg-slate-50 rounded-2xl p-4 text-left text-xs space-y-1.5 border border-slate-200"></div>
       <div class="flex flex-col gap-2.5 pt-2">
+        <button type="button" onclick="openTrackView(document.getElementById('conf-ref').textContent)" class="w-full py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-900 font-extrabold text-sm">
+          📍 Track Status Live
+        </button>
         <a id="conf-wa-link" href="#" target="_blank" rel="noopener" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm text-center">
           💬 Send Summary on WhatsApp
         </a>
@@ -162,6 +202,155 @@
     const API_BASE = 'https://ft-api.nicumarcu15.workers.dev';
     const WHATSAPP_NUMBER = '447386966115';
     let faresMap = {};
+    let soundEnabled = true;
+    let trackedRef = localStorage.getItem('ft_last_ref') || '';
+    let lastKnownStatus = null;
+    let trackTimer = null;
+
+    function playStatusSound() {
+      if (!soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(880, now + 0.14);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.36);
+        setTimeout(() => ctx.close(), 500);
+      } catch (e) {
+        console.log('Audio blocked:', e);
+      }
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('client-sound-btn');
+      if (soundEnabled) {
+        btn.textContent = '🔔 On';
+        btn.className = 'bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2.5 py-1.5 rounded-lg';
+        playStatusSound();
+      } else {
+        btn.textContent = '🔕 Off';
+        btn.className = 'bg-slate-200 text-slate-600 text-[10px] font-bold px-2.5 py-1.5 rounded-lg';
+      }
+    }
+
+    function statusBadgeClass(status) {
+      switch (status) {
+        case 'Pending': return 'bg-amber-100 text-amber-800 border-amber-200';
+        case 'Accepted': return 'bg-blue-100 text-blue-800 border-blue-200';
+        case 'Driver Arrived': return 'bg-purple-100 text-purple-800 border-purple-200';
+        case 'Passenger on Board': return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+        case 'Completed': return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        case 'Cancelled': return 'bg-red-100 text-red-800 border-red-200';
+        default: return 'bg-slate-100 text-slate-700 border-slate-200';
+      }
+    }
+
+    function statusMessage(status) {
+      switch (status) {
+        case 'Pending': return 'Waiting for operator confirmation.';
+        case 'Accepted': return 'Your booking is confirmed!';
+        case 'Driver Arrived': return 'Your driver has arrived at the pickup address.';
+        case 'Passenger on Board': return 'Journey in progress. Have a safe trip!';
+        case 'Completed': return 'Journey completed. Thank you for travelling with us!';
+        case 'Cancelled': return 'This booking has been cancelled.';
+        default: return '';
+      }
+    }
+
+    function openTrackView(prefillRef) {
+      if (prefillRef) {
+        trackedRef = prefillRef.trim().toUpperCase();
+        localStorage.setItem('ft_last_ref', trackedRef);
+      }
+      document.getElementById('track-ref-input').value = trackedRef;
+      document.getElementById('booking-form').classList.add('hidden');
+      document.getElementById('success-card').classList.add('hidden');
+      document.getElementById('track-card').classList.remove('hidden');
+
+      if (trackedRef) checkTrackedBooking(true);
+      if (trackTimer) clearInterval(trackTimer);
+      trackTimer = setInterval(() => checkTrackedBooking(false), 15000);
+    }
+
+    function closeTrackView() {
+      if (trackTimer) { clearInterval(trackTimer); trackTimer = null; }
+      document.getElementById('track-card').classList.add('hidden');
+      document.getElementById('booking-form').classList.remove('hidden');
+    }
+
+    async function checkTrackedBooking(isManual = false) {
+      const refInput = document.getElementById('track-ref-input').value.trim().toUpperCase();
+      const errBox = document.getElementById('track-error');
+      const resBox = document.getElementById('track-result');
+      const alertBox = document.getElementById('track-alert');
+
+      if (!refInput) {
+        if (isManual) {
+          errBox.textContent = '⚠ Please enter your booking reference (e.g. FT-10533).';
+          errBox.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (refInput !== trackedRef) {
+        trackedRef = refInput;
+        lastKnownStatus = null;
+        localStorage.setItem('ft_last_ref', trackedRef);
+      }
+
+      if (isManual) errBox.classList.add('hidden');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/bookings`);
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.bookings)) throw new Error('Could not check status.');
+
+        const b = data.bookings.find(item => String(item.ref).toUpperCase() === trackedRef);
+        if (!b) {
+          resBox.classList.add('hidden');
+          errBox.textContent = `⚠ Booking ${trackedRef} not found.`;
+          errBox.classList.remove('hidden');
+          return;
+        }
+
+        if (lastKnownStatus !== null && lastKnownStatus !== b.status) {
+          playStatusSound();
+          alertBox.textContent = `🔔 Status changed to: ${b.status}`;
+          alertBox.classList.remove('hidden');
+          setTimeout(() => alertBox.classList.add('hidden'), 6000);
+        }
+        lastKnownStatus = b.status;
+
+        document.getElementById('track-res-ref').textContent = b.ref;
+        const badge = document.getElementById('track-res-status');
+        badge.textContent = b.status;
+        badge.className = `text-[11px] font-bold px-2.5 py-1 rounded-full border ${statusBadgeClass(b.status)}`;
+        document.getElementById('track-res-msg').textContent = statusMessage(b.status);
+        document.getElementById('track-res-details').innerHTML = `
+          <div><strong>Pickup:</strong> ${b.pickup_address}, ${b.pickup_postcode}</div>
+          <div><strong>To:</strong> ${b.destination_name}${b.terminal && b.terminal !== 'N/A' ? ` (${b.terminal})` : ''}</div>
+          <div><strong>Fare:</strong> <span class="font-bold text-gold-600">${formatGBP(Number(b.total_price))}</span></div>
+        `;
+        errBox.classList.add('hidden');
+        resBox.classList.remove('hidden');
+      } catch (err) {
+        if (isManual) {
+          errBox.textContent = '⚠ Could not connect to server.';
+          errBox.classList.remove('hidden');
+        }
+      }
+    }
 
     function formatGBP(n) {
       return Number.isInteger(n) ? `£${n}` : `£${Number(n).toFixed(2)}`;
@@ -212,11 +401,11 @@
           '</optgroup>';
 
         statusEl.textContent = 'Live';
-        statusEl.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
+        statusEl.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
         updateDestinationUI();
       } catch (err) {
         statusEl.textContent = 'Offline';
-        statusEl.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-red-500/20 text-red-300';
+        statusEl.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-red-500/20 text-red-300';
         showError('Could not connect to server. Please check your internet connection.');
       }
     }
@@ -299,6 +488,10 @@
         if (!res.ok || !data.ok) {
           throw new Error(data.error || 'Could not save booking.');
         }
+
+        trackedRef = data.ref;
+        lastKnownStatus = 'Pending';
+        localStorage.setItem('ft_last_ref', data.ref);
 
         const fare = faresMap[payload.destination_code];
         document.getElementById('conf-ref').textContent = data.ref;
