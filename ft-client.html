@@ -21,11 +21,63 @@ HTML
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
 
+  <!-- Side Menu Backdrop -->
+  <div id="menu-backdrop" onclick="closeSideMenu()" class="hidden fixed inset-0 bg-navy-950/60 backdrop-blur-[1px] z-40"></div>
+
+  <!-- Side Menu Drawer -->
+  <aside id="side-menu" class="fixed top-0 left-0 h-full w-72 max-w-[82vw] bg-white shadow-2xl z-50 transform -translate-x-full transition-transform duration-200 flex flex-col">
+    <div class="bg-navy-900 text-white p-5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-navy-900 font-black text-sm">FT</div>
+        <div>
+          <div class="text-base font-extrabold leading-none">Folkestone<span class="text-gold-400">Transfers</span></div>
+          <div class="text-[10px] uppercase tracking-widest text-slate-300 mt-1">Client Menu</div>
+        </div>
+      </div>
+      <button type="button" onclick="closeSideMenu()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold">✕</button>
+    </div>
+
+    <nav class="flex-1 overflow-y-auto p-3 space-y-1">
+      <button type="button" onclick="navTo('book')" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-bold text-navy-900 hover:bg-slate-100 transition">
+        <span>🚖</span>
+        <span>Book a Transfer</span>
+      </button>
+
+      <button type="button" onclick="navTo('track')" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-bold text-navy-900 hover:bg-slate-100 transition">
+        <span>📍</span>
+        <span>Track Live Booking</span>
+      </button>
+
+      <button type="button" onclick="navTo('fares')" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-bold text-navy-900 hover:bg-slate-100 transition">
+        <span>💷</span>
+        <span>Fixed Fares</span>
+      </button>
+
+      <div class="pt-3 mt-3 border-t border-slate-100 px-3.5">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">Recent Bookings</div>
+        <div id="menu-bookings-list" class="space-y-1.5">
+          <div class="text-xs text-slate-400">No bookings yet.</div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="p-3 border-t border-slate-100 space-y-2 bg-slate-50">
+      <button type="button" onclick="toggleSound()" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-navy-900">
+        <span>Status Sound Alerts</span>
+        <span id="menu-sound-badge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]">🔔 On</span>
+      </button>
+      <a href="https://wa.me/447386966115" target="_blank" rel="noopener" class="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+        <span>💬</span>
+        <span>Support on WhatsApp</span>
+      </a>
+    </div>
+  </aside>
+
   <!-- Header -->
   <header class="bg-navy-900 text-white px-4 py-4 shadow-md sticky top-0 z-20">
     <div class="max-w-md mx-auto flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-navy-900 font-black text-sm">FT</div>
+        <button type="button" onclick="openSideMenu()" aria-label="Open menu" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white text-lg font-bold transition">☰</button>
         <div>
           <h1 class="text-base font-extrabold leading-none">Folkestone<span class="text-gold-400">Transfers</span></h1>
           <p class="text-[10px] uppercase tracking-widest text-slate-300 mt-0.5">Client Booking App</p>
@@ -48,6 +100,31 @@ HTML
 
   <!-- Main Content -->
   <main class="flex-1 max-w-md w-full mx-auto p-4 pb-10 space-y-4">
+
+    <!-- Quick Access: My Bookings -->
+    <section id="my-bookings-bar" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-navy-900">Your Bookings</span>
+        <span class="text-[10px] text-slate-400">Tap to track live</span>
+      </div>
+      <div id="my-bookings-list" class="flex flex-wrap gap-1.5"></div>
+    </section>
+
+    <!-- Fixed Fares View (Hidden by default) -->
+    <section id="fares-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold text-navy-900">Fixed Fares</h2>
+          <p class="text-xs text-slate-500">One-way from Folkestone (Estate Car, up to 4 pax)</p>
+        </div>
+      </div>
+      <div id="fares-list-view" class="divide-y divide-slate-100 text-xs">
+        <div class="py-4 text-center text-slate-400">Loading fares...</div>
+      </div>
+      <button type="button" onclick="closeSubViews()" class="w-full py-3 rounded-xl bg-navy-900 text-white font-bold text-sm">
+        ← Back to Booking Form
+      </button>
+    </section>
 
     <!-- Track Booking View (Hidden by default) -->
     <section id="track-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
@@ -78,7 +155,7 @@ HTML
         <div id="track-res-details" class="space-y-1 pt-2 border-t border-slate-200 text-slate-700"></div>
       </div>
 
-      <button type="button" onclick="closeTrackView()" class="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 font-bold text-sm">
+      <button type="button" onclick="closeSubViews()" class="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 font-bold text-sm">
         ← Back to Booking Form
       </button>
     </section>
@@ -235,6 +312,131 @@ HTML
       Cancelled: 'This booking was cancelled.'
     };
 
+    function openSideMenu() {
+      document.getElementById('menu-backdrop')?.classList.remove('hidden');
+      document.getElementById('side-menu')?.classList.remove('-translate-x-full');
+      renderMyBookingsBar();
+    }
+
+    function closeSideMenu() {
+      document.getElementById('menu-backdrop')?.classList.add('hidden');
+      document.getElementById('side-menu')?.classList.add('-translate-x-full');
+    }
+
+    function navTo(section) {
+      closeSideMenu();
+      if (section === 'book') {
+        closeSubViews();
+      } else if (section === 'track') {
+        openTrackView();
+      } else if (section === 'fares') {
+        openFaresView();
+      }
+    }
+
+    function openFaresView() {
+      document.getElementById('booking-form').classList.add('hidden');
+      document.getElementById('track-card').classList.add('hidden');
+      document.getElementById('success-card').classList.add('hidden');
+      document.getElementById('fares-card').classList.remove('hidden');
+      renderMyBookingsBar();
+      renderFaresList();
+    }
+
+    function closeSubViews() {
+      document.getElementById('track-card').classList.add('hidden');
+      document.getElementById('fares-card').classList.add('hidden');
+      document.getElementById('success-card').classList.add('hidden');
+      document.getElementById('booking-form').classList.remove('hidden');
+      renderMyBookingsBar();
+    }
+
+    function renderFaresList() {
+      const el = document.getElementById('fares-list-view');
+      if (!el) return;
+      const list = Object.values(faresMap);
+      if (!list.length) {
+        el.innerHTML = '<div class="py-4 text-center text-slate-400">Fares not loaded yet.</div>';
+        return;
+      }
+      el.innerHTML = list.map((fare) => {
+        const base = Number(fare.estate_fare || 0);
+        const drop = Number(fare.dropoff_fee || 0);
+        const dart = Number(fare.dartford_fee || 0);
+        const total = base + drop + dart;
+        const notes = [];
+        if (drop > 0) notes.push(`Drop-off £${drop.toFixed(0)}`);
+        if (dart > 0) notes.push(`Dartford £${dart.toFixed(0)}`);
+        return `
+          <div class="py-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-navy-900">${fare.name}</div>
+              <div class="text-[11px] text-slate-500">${notes.length ? `Includes ${notes.join(' + ')}` : 'Fixed estate fare'}</div>
+            </div>
+            <div class="text-sm font-black text-navy-900">£${total.toFixed(0)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function getSavedRefs() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem('ft_saved_refs') || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveBookingRef(ref, destinationName = '') {
+      if (!ref) return;
+      const cleanRef = String(ref).toUpperCase();
+      trackedRef = cleanRef;
+      localStorage.setItem('ft_last_ref', cleanRef);
+
+      const list = getSavedRefs().filter((item) => item.ref !== cleanRef);
+      list.unshift({ ref: cleanRef, dest: destinationName });
+      localStorage.setItem('ft_saved_refs', JSON.stringify(list.slice(0, 5)));
+      renderMyBookingsBar();
+    }
+
+    function renderMyBookingsBar() {
+      const bar = document.getElementById('my-bookings-bar');
+      const container = document.getElementById('my-bookings-list');
+      const menuList = document.getElementById('menu-bookings-list');
+
+      const refs = getSavedRefs();
+      if (!refs.length && trackedRef) {
+        refs.push({ ref: trackedRef, dest: '' });
+      }
+
+      if (menuList) {
+        if (!refs.length) {
+          menuList.innerHTML = '<div class="text-xs text-slate-400">No bookings yet.</div>';
+        } else {
+          menuList.innerHTML = refs.map((item) => `
+            <button type="button" onclick="closeSideMenu(); openTrackView('${item.ref}')" class="w-full text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-navy-900">
+              📍 ${item.ref}${item.dest ? ` · ${item.dest}` : ''}
+            </button>
+          `).join('');
+        }
+      }
+
+      if (!bar || !container) return;
+      const formHidden = document.getElementById('booking-form')?.classList.contains('hidden');
+      if (!refs.length || formHidden) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      container.innerHTML = refs.map((item) => `
+        <button type="button" onclick="openTrackView('${item.ref}')" class="px-3 py-1.5 rounded-xl bg-navy-900/5 hover:bg-navy-900/10 border border-slate-200 text-xs font-extrabold text-navy-900">
+          📍 ${item.ref}${item.dest ? ` · ${item.dest}` : ''}
+        </button>
+      `).join('');
+    }
+
     function dismissStatusBanner() {
       clearTimeout(bannerTimer);
       document.getElementById('global-status-banner')?.classList.add('hidden');
@@ -359,13 +561,26 @@ HTML
     function toggleSound() {
       soundEnabled = !soundEnabled;
       const btn = document.getElementById('client-sound-btn');
-      if (!btn) return;
+      const menuBadge = document.getElementById('menu-sound-badge');
       if (soundEnabled) {
-        btn.textContent = '🔔 On';
-        btn.className = 'bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2.5 py-1.5 rounded-lg';
+        if (btn) {
+          btn.textContent = '🔔 On';
+          btn.className = 'bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2.5 py-1.5 rounded-lg';
+        }
+        if (menuBadge) {
+          menuBadge.textContent = '🔔 On';
+          menuBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]';
+        }
+        playStatusSound();
       } else {
-        btn.textContent = '🔕 Off';
-        btn.className = 'bg-slate-200 text-slate-700 text-[10px] font-bold px-2.5 py-1.5 rounded-lg';
+        if (btn) {
+          btn.textContent = '🔕 Off';
+          btn.className = 'bg-slate-200 text-slate-700 text-[10px] font-bold px-2.5 py-1.5 rounded-lg';
+        }
+        if (menuBadge) {
+          menuBadge.textContent = '🔕 Off';
+          menuBadge.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px]';
+        }
       }
     }
 
@@ -445,6 +660,7 @@ HTML
         }
         updateTerminalOptions(select?.value || '');
         updatePriceBox();
+        renderFaresList();
         setApiStatus('live', 'Live');
       } catch (err) {
         console.warn('loadFares error:', err);
@@ -514,8 +730,7 @@ HTML
           throw new Error(data?.error || 'Could not submit booking.');
         }
 
-        trackedRef = data.ref;
-        localStorage.setItem('ft_last_ref', data.ref);
+        saveBookingRef(data.ref, fare.name);
         lastKnownStatus = data.status || 'Pending';
         await registerPushToken(data.ref);
 
@@ -535,7 +750,9 @@ HTML
 
         document.getElementById('booking-form').classList.add('hidden');
         document.getElementById('track-card').classList.add('hidden');
+        document.getElementById('fares-card').classList.add('hidden');
         document.getElementById('success-card').classList.remove('hidden');
+        renderMyBookingsBar();
       } catch (err) {
         showError(err.message || 'Booking failed.');
       } finally {
@@ -547,8 +764,10 @@ HTML
     function openTrackView(ref = '') {
       const targetRef = (ref || trackedRef || document.getElementById('track-ref-input').value || '').trim().toUpperCase();
       document.getElementById('booking-form').classList.add('hidden');
+      document.getElementById('fares-card').classList.add('hidden');
       document.getElementById('success-card').classList.add('hidden');
       document.getElementById('track-card').classList.remove('hidden');
+      renderMyBookingsBar();
 
       if (targetRef) {
         document.getElementById('track-ref-input').value = targetRef;
@@ -563,20 +782,15 @@ HTML
       }, 15000);
     }
 
-    function closeTrackView() {
-      document.getElementById('track-card').classList.add('hidden');
-      document.getElementById('success-card').classList.add('hidden');
-      document.getElementById('booking-form').classList.remove('hidden');
-    }
-
     function resetForm() {
-      closeTrackView();
+      closeSubViews();
       document.getElementById('booking-form').reset();
       document.getElementById('pickup_city').value = 'Folkestone';
       updateTerminalOptions('');
       updatePriceBox();
       setMinPickupDateTime();
       clearError();
+      renderMyBookingsBar();
     }
 
     async function checkTrackedBooking(manual = false) {
@@ -646,6 +860,7 @@ HTML
       setMinPickupDateTime();
       loadFares();
       registerPushToken();
+      renderMyBookingsBar();
 
       document.getElementById('destination')?.addEventListener('change', (e) => {
         updateTerminalOptions(e.target.value);
