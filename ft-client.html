@@ -1,3 +1,4 @@
+HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -113,7 +114,7 @@
     <section id="fares-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Fixed Fares</h2>
-        <p class="text-xs text-slate-500">One-way fixed fares (Estate Car, up to 4 pax)</p>
+        <p class="text-xs text-slate-500">One-way fixed fares (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet.</p>
       </div>
       <div id="fares-list-view" class="divide-y divide-slate-100 text-xs">
         <div class="py-4 text-center text-slate-400">Loading fares...</div>
@@ -165,16 +166,16 @@
     <form id="booking-form" class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Book Your Transfer</h2>
-        <p id="form-subtitle" class="text-xs text-slate-500">One-way fixed fares from Folkestone (Estate Car, up to 4 pax)</p>
+        <p id="form-subtitle" class="text-xs text-slate-500">Choose destination, terminal (if airport), and time</p>
       </div>
 
       <!-- Direction Switch Button -->
       <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
-        <button type="button" id="dir-to-airport" onclick="setDirection('to_airport')" class="py-2.5 px-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white shadow-sm transition">
-          Folkestone → Airport
+        <button type="button" id="dir-from-folkestone" onclick="setDirection('from_folkestone')" class="py-2.5 px-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white shadow-sm transition">
+          From Folkestone
         </button>
-        <button type="button" id="dir-from-airport" onclick="setDirection('from_airport')" class="py-2.5 px-2 rounded-xl text-xs font-extrabold text-slate-600 hover:text-navy-900 transition">
-          Airport → Folkestone
+        <button type="button" id="dir-to-folkestone" onclick="setDirection('to_folkestone')" class="py-2.5 px-2 rounded-xl text-xs font-extrabold text-slate-600 hover:text-navy-900 transition">
+          To Folkestone
         </button>
       </div>
 
@@ -194,12 +195,15 @@
         </select>
       </div>
 
-      <div class="bg-navy-900 text-white rounded-2xl p-4 flex items-center justify-between">
-        <div>
-          <div class="text-[10px] uppercase tracking-wider text-slate-300">Fixed Total Fare</div>
-          <div id="price-breakdown" class="text-[11px] text-gold-400 mt-0.5">Select a destination</div>
+      <div class="bg-navy-900 text-white rounded-2xl p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-300">Fixed Total Fare</div>
+            <div id="price-breakdown" class="text-[11px] text-gold-400 mt-0.5 leading-snug">Select a destination</div>
+          </div>
+          <div id="total-price" class="text-2xl font-black text-white whitespace-nowrap ml-3">£0</div>
         </div>
-        <div id="total-price" class="text-2xl font-black text-white">£0</div>
+        <div id="fees-list" class="hidden pt-2 border-t border-white/10 text-[11px] text-slate-200 space-y-1"></div>
       </div>
 
       <div class="space-y-2.5 pt-1">
@@ -274,8 +278,9 @@
   <script>
     const API_BASE = 'https://ft-api.nicumarcu15.workers.dev';
     const WHATSAPP_NUMBER = '447386966115';
+    const MEET_AND_GREET_FEE = 14;
     let faresMap = {};
-    let bookingDirection = 'to_airport'; // 'to_airport' | 'from_airport'
+    let bookingDirection = 'from_folkestone'; // 'from_folkestone' | 'to_folkestone'
     let soundEnabled = true;
     let trackedRef = String(localStorage.getItem('ft_last_ref') || '').trim().toUpperCase();
     let lastKnownStatus = null;
@@ -309,6 +314,11 @@
       Cancelled: 'text-[11px] font-bold px-2.5 py-1 rounded-full border bg-rose-100 text-rose-800 border-rose-200'
     };
 
+    function formatGBP(amount) {
+      const n = Number(amount || 0);
+      return Number.isInteger(n) ? `£${n}` : `£${n.toFixed(2)}`;
+    }
+
     function getTerminalsForFare(code, fare) {
       const upperCode = String(code || '').trim().toUpperCase();
       if (TERMINALS_BY_DEST[upperCode]) return TERMINALS_BY_DEST[upperCode];
@@ -322,18 +332,42 @@
       return [];
     }
 
-    function setDirection(dir) {
-      bookingDirection = dir === 'from_airport' ? 'from_airport' : 'to_airport';
-      const btnTo = document.getElementById('dir-to-airport');
-      const btnFrom = document.getElementById('dir-from-airport');
+    function isAirportFare(code, fare) {
+      return getTerminalsForFare(code, fare).length > 0;
+    }
 
-      if (btnTo && btnFrom) {
-        if (bookingDirection === 'to_airport') {
-          btnTo.className = 'py-2.5 px-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white shadow-sm transition';
-          btnFrom.className = 'py-2.5 px-2 rounded-xl text-xs font-extrabold text-slate-600 hover:text-navy-900 transition';
-        } else {
+    function getTunnelLabel(code, fare) {
+      const upperCode = String(code || '').trim().toUpperCase();
+      const name = String(fare?.name || code || '').toLowerCase();
+      if (upperCode.includes('LCY') || name.includes('london city') || name.includes('city airport')) {
+        return 'Silvertown Tunnel';
+      }
+      return 'Dartford Crossing';
+    }
+
+    function calculateBreakdown(code, fare, direction) {
+      if (!fare) return null;
+      const base = Number(fare.estate_fare || 0);
+      const dropoff = Number(fare.dropoff_fee || 0);
+      const tunnel = Number(fare.dartford_fee || 0);
+      const airport = isAirportFare(code, fare);
+      const meetAndGreet = direction === 'to_folkestone' && airport ? MEET_AND_GREET_FEE : 0;
+      const total = Number((base + dropoff + tunnel + meetAndGreet).toFixed(2));
+      return { base, dropoff, tunnel, meetAndGreet, total, airport, tunnelLabel: getTunnelLabel(code, fare) };
+    }
+
+    function setDirection(dir) {
+      bookingDirection = dir === 'to_folkestone' ? 'to_folkestone' : 'from_folkestone';
+      const btnFrom = document.getElementById('dir-from-folkestone');
+      const btnTo = document.getElementById('dir-to-folkestone');
+
+      if (btnFrom && btnTo) {
+        if (bookingDirection === 'from_folkestone') {
           btnFrom.className = 'py-2.5 px-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white shadow-sm transition';
           btnTo.className = 'py-2.5 px-2 rounded-xl text-xs font-extrabold text-slate-600 hover:text-navy-900 transition';
+        } else {
+          btnTo.className = 'py-2.5 px-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white shadow-sm transition';
+          btnFrom.className = 'py-2.5 px-2 rounded-xl text-xs font-extrabold text-slate-600 hover:text-navy-900 transition';
         }
       }
 
@@ -349,23 +383,29 @@
       const flightLabel = document.getElementById('flight-label');
       const flightInput = document.getElementById('flight_number');
 
-      if (bookingDirection === 'from_airport') {
-        if (subtitle) subtitle.textContent = 'Airport pickup to Folkestone (Estate Car, up to 4 pax)';
-        if (destLabel) destLabel.textContent = 'Pickup Airport *';
+      const code = document.getElementById('destination')?.value || '';
+      const fare = faresMap[code];
+      const airportSelected = isAirportFare(code, fare);
+
+      if (bookingDirection === 'to_folkestone') {
+        if (subtitle) subtitle.textContent = 'Pickup from airport or town to Folkestone (includes £14 Meet & Greet for airports)';
+        if (destLabel) destLabel.textContent = 'Pickup Location / Airport *';
         if (terminalLabel) terminalLabel.textContent = 'Arrival Terminal *';
         if (addrLabel) addrLabel.textContent = 'Drop-off Street Address (Folkestone / Area) *';
         if (cityLabel) cityLabel.textContent = 'Drop-off City / Town *';
         if (postcodeLabel) postcodeLabel.textContent = 'Drop-off Postcode *';
-        if (dateLabel) dateLabel.textContent = 'Flight Landing Date *';
-        if (timeLabel) timeLabel.textContent = 'Flight Landing Time *';
-        if (timeHint) timeHint.textContent = 'Online bookings require at least 12 hours advance notice. Driver tracks your flight.';
-        if (flightLabel) flightLabel.textContent = 'Flight Number (Required for Airport Pickup) *';
+        if (dateLabel) dateLabel.textContent = airportSelected ? 'Flight Landing Date *' : 'Pickup Date *';
+        if (timeLabel) timeLabel.textContent = airportSelected ? 'Flight Landing Time *' : 'Pickup Time *';
+        if (timeHint) timeHint.textContent = airportSelected
+          ? 'Minimum 12 hours notice. Includes £14 Meet & Greet and flight monitoring.'
+          : 'Online bookings require at least 12 hours advance notice.';
+        if (flightLabel) flightLabel.textContent = airportSelected ? 'Flight Number (Required for Airport Pickup) *' : 'Flight Number (Optional)';
         if (flightInput) {
-          flightInput.required = true;
-          flightInput.placeholder = 'e.g. BA2740 (Required)';
+          flightInput.required = airportSelected;
+          flightInput.placeholder = airportSelected ? 'e.g. BA2740 (Required)' : 'Flight Number (Optional)';
         }
       } else {
-        if (subtitle) subtitle.textContent = 'One-way fixed fares from Folkestone (Estate Car, up to 4 pax)';
+        if (subtitle) subtitle.textContent = 'Choose destination, terminal (if airport), and time';
         if (destLabel) destLabel.textContent = 'Destination *';
         if (terminalLabel) terminalLabel.textContent = 'Airport Terminal *';
         if (addrLabel) addrLabel.textContent = 'Pickup Street Address *';
@@ -381,7 +421,8 @@
         }
       }
 
-      updateTerminalOptions(document.getElementById('destination')?.value || '');
+      updateTerminalOptions(code);
+      updatePriceBox();
     }
 
     function openSideMenu() {
@@ -426,20 +467,18 @@
         return;
       }
       el.innerHTML = list.map((fare) => {
-        const base = Number(fare.estate_fare || 0);
-        const drop = Number(fare.dropoff_fee || 0);
-        const dart = Number(fare.dartford_fee || 0);
-        const total = base + drop + dart;
+        const calc = calculateBreakdown(fare.code, fare, 'from_folkestone');
         const notes = [];
-        if (drop > 0) notes.push(`Drop-off £${drop.toFixed(0)}`);
-        if (dart > 0) notes.push(`Dartford £${dart.toFixed(0)}`);
+        if (calc.dropoff > 0) notes.push(`Drop-off ${formatGBP(calc.dropoff)}`);
+        if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)}`);
+        if (calc.airport) notes.push(`+${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on return`);
         return `
           <div class="py-3 flex items-center justify-between gap-2">
             <div>
               <div class="font-bold text-navy-900">${fare.name}</div>
-              <div class="text-[11px] text-slate-500">${notes.length ? `Includes ${notes.join(' + ')}` : 'Fixed estate fare'}</div>
+              <div class="text-[11px] text-slate-500">${notes.length ? notes.join(' · ') : 'Fixed estate fare'}</div>
             </div>
-            <div class="text-sm font-black text-navy-900">£${total.toFixed(0)}</div>
+            <div class="text-sm font-black text-navy-900 whitespace-nowrap">${formatGBP(calc.total)}</div>
           </div>
         `;
       }).join('');
@@ -684,20 +723,26 @@
       const fare = faresMap[code];
       const totalEl = document.getElementById('total-price');
       const breakdownEl = document.getElementById('price-breakdown');
+      const feesListEl = document.getElementById('fees-list');
       if (!fare) {
         if (totalEl) totalEl.textContent = '£0';
         if (breakdownEl) breakdownEl.textContent = 'Select a destination';
+        feesListEl?.classList.add('hidden');
         return;
       }
-      const base = Number(fare.estate_fare || 0);
-      const drop = Number(fare.dropoff_fee || 0);
-      const dart = Number(fare.dartford_fee || 0);
-      const total = base + drop + dart;
-      if (totalEl) totalEl.textContent = `£${total.toFixed(0)}`;
-      const parts = [`Fare £${base.toFixed(0)}`];
-      if (drop > 0) parts.push(`Drop-off £${drop.toFixed(0)}`);
-      if (dart > 0) parts.push(`Dartford £${dart.toFixed(0)}`);
-      if (breakdownEl) breakdownEl.textContent = parts.join(' + ');
+
+      const calc = calculateBreakdown(code, fare, bookingDirection);
+      if (totalEl) totalEl.textContent = formatGBP(calc.total);
+      if (breakdownEl) breakdownEl.textContent = 'All required fees included';
+
+      if (feesListEl) {
+        const rows = [`<div class="flex justify-between"><span>Base fare</span><span class="font-bold">${formatGBP(calc.base)}</span></div>`];
+        if (calc.dropoff > 0) rows.push(`<div class="flex justify-between"><span>Airport drop-off fee</span><span class="font-bold">${formatGBP(calc.dropoff)}</span></div>`);
+        if (calc.tunnel > 0) rows.push(`<div class="flex justify-between"><span>${calc.tunnelLabel}</span><span class="font-bold">${formatGBP(calc.tunnel)}</span></div>`);
+        if (calc.meetAndGreet > 0) rows.push(`<div class="flex justify-between text-gold-400"><span>Meet &amp; Greet (airport pickup)</span><span class="font-bold">${formatGBP(calc.meetAndGreet)}</span></div>`);
+        feesListEl.innerHTML = rows.join('');
+        feesListEl.classList.remove('hidden');
+      }
     }
 
     async function loadFares() {
@@ -716,14 +761,13 @@
             faresMap[fare.code] = fare;
             const opt = document.createElement('option');
             opt.value = fare.code;
-            const total = (Number(fare.estate_fare || 0) + Number(fare.dropoff_fee || 0) + Number(fare.dartford_fee || 0)).toFixed(0);
-            opt.textContent = `${fare.name} — £${total}`;
+            const calc = calculateBreakdown(fare.code, fare, bookingDirection);
+            opt.textContent = `${fare.name} — ${formatGBP(calc.total)}`;
             select.appendChild(opt);
           }
           if (currentVal && faresMap[currentVal]) select.value = currentVal;
         }
-        updateTerminalOptions(select?.value || '');
-        updatePriceBox();
+        setDirection(bookingDirection);
         renderFaresList();
         setApiStatus('live', 'Live');
       } catch (err) {
@@ -758,30 +802,42 @@
       const fare = faresMap[destCode];
       if (!fare) return showError('Please select a valid airport / destination.');
 
+      const calc = calculateBreakdown(destCode, fare, bookingDirection);
+      const isToFolkestone = bookingDirection === 'to_folkestone';
       const terminalVal = document.getElementById('terminal').value || 'N/A';
       const flightVal = document.getElementById('flight_number').value.trim().toUpperCase();
-      if (bookingDirection === 'from_airport' && !flightVal) {
-        return showError('Flight number is required for Airport → Folkestone pickups.');
-      }
-
       const pickupDate = document.getElementById('pickup_date').value;
       const pickupTime = document.getElementById('pickup_time').value;
+
+      if (isToFolkestone && calc.airport) {
+        if (!terminalVal || terminalVal === 'N/A') {
+          return showError('Please select the arrival terminal for airport pickup.');
+        }
+        if (!flightVal) {
+          return showError('Flight number is required for airport pickups to Folkestone.');
+        }
+        if (!pickupDate || !pickupTime) {
+          return showError('Flight landing date and time are required for airport pickups.');
+        }
+      }
+
       const pickupIso = new Date(`${pickupDate}T${pickupTime}`).toISOString();
 
       const rawAddress = document.getElementById('pickup_address').value.trim();
       const rawCity = document.getElementById('pickup_city').value.trim() || 'Folkestone';
       const rawPostcode = document.getElementById('pickup_postcode').value.trim().toUpperCase();
 
-      const isFromAirport = bookingDirection === 'from_airport';
       const payload = {
         customer_name: document.getElementById('customer_name').value.trim(),
         customer_phone: document.getElementById('customer_phone').value.trim(),
         customer_email: document.getElementById('customer_email').value.trim(),
-        pickup_address: isFromAirport ? `[FROM AIRPORT → DROP-OFF] ${rawAddress}` : rawAddress,
+        direction: bookingDirection,
+        meet_and_greet_fee: calc.meetAndGreet,
+        pickup_address: isToFolkestone ? `[TO FOLKESTONE] ${rawAddress}` : rawAddress,
         pickup_city: rawCity,
         pickup_postcode: rawPostcode,
         destination_code: destCode,
-        terminal: isFromAirport ? `FROM AIRPORT (${terminalVal})` : terminalVal,
+        terminal: isToFolkestone && calc.airport ? `PICKUP (${terminalVal})` : terminalVal,
         pickup_datetime: pickupIso,
         passengers: Number(document.getElementById('passengers').value || 1),
         luggage: Number(document.getElementById('luggage').value || 0),
@@ -805,12 +861,12 @@
         saveBookingRef(data.ref, fare.name);
         await registerPushToken(data.ref);
 
-        const routeText = isFromAirport
-          ? `${fare.name} (${terminalVal}) -> ${rawAddress} (${rawPostcode})`
-          : `${rawAddress} (${rawPostcode}) -> ${fare.name} (${terminalVal})`;
+        const routeText = isToFolkestone
+          ? `${fare.name}${calc.airport ? ` (${terminalVal})` : ''} -> ${rawAddress} (${rawPostcode})`
+          : `${rawAddress} (${rawPostcode}) -> ${fare.name}${calc.airport ? ` (${terminalVal})` : ''}`;
 
         const waText = encodeURIComponent(
-          `Booking ${data.ref}: ${payload.customer_name}, ${routeText}, ${pickupDate} ${pickupTime}${flightVal ? `, Flight ${flightVal}` : ''}, £${Number(data.total_price || 0).toFixed(2)}`
+          `Booking ${data.ref}: ${payload.customer_name}, ${routeText}, ${pickupDate} ${pickupTime}${flightVal ? `, Flight ${flightVal}` : ''}${calc.meetAndGreet ? ', incl. £14 Meet & Greet' : ''}, Total ${formatGBP(data.total_price)}`
         );
         const waLink = document.getElementById('track-wa-link');
         if (waLink) {
@@ -851,7 +907,7 @@
       closeSubViews();
       document.getElementById('booking-form').reset();
       document.getElementById('pickup_city').value = 'Folkestone';
-      setDirection('to_airport');
+      setDirection('from_folkestone');
       updateTerminalOptions('');
       updatePriceBox();
       setMinPickupDateTime();
@@ -916,7 +972,7 @@
         document.getElementById('track-res-details').innerHTML = `
           <div><strong>Destination / Airport:</strong> ${booking.destination_name || booking.destination_code || '-'} (${booking.terminal || 'N/A'})</div>
           <div><strong>Address:</strong> ${booking.pickup_address || '-'}, ${booking.pickup_postcode || ''}</div>
-          <div><strong>Total:</strong> £${Number(booking.total_price || 0).toFixed(2)}</div>
+          <div><strong>Total:</strong> ${formatGBP(booking.total_price)}</div>
         `;
         resBox?.classList.remove('hidden');
       } catch (err) {
@@ -929,14 +985,13 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       setMinPickupDateTime();
-      setDirection('to_airport');
+      setDirection('from_folkestone');
       loadFares();
       registerPushToken();
       renderMyBookingsBar();
 
-      document.getElementById('destination')?.addEventListener('change', (e) => {
-        updateTerminalOptions(e.target.value);
-        updatePriceBox();
+      document.getElementById('destination')?.addEventListener('change', () => {
+        setDirection(bookingDirection);
       });
 
       document.getElementById('booking-form')?.addEventListener('submit', handleBookingSubmit);
