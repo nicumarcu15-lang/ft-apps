@@ -1,3 +1,4 @@
+HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -36,6 +37,14 @@
       </div>
     </div>
   </header>
+
+  <!-- Global Live Status Banner -->
+  <div id="global-status-banner" class="hidden bg-emerald-600 text-white px-4 py-2.5 text-xs font-bold shadow sticky top-[68px] z-20">
+    <div class="max-w-md mx-auto flex items-center justify-between gap-2">
+      <span id="global-status-text">🔔 Status updated</span>
+      <button type="button" onclick="dismissStatusBanner()" class="px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white">✕</button>
+    </div>
+  </div>
 
   <!-- Main Content -->
   <main class="flex-1 max-w-md w-full mx-auto p-4 pb-10 space-y-4">
@@ -206,6 +215,7 @@
     let trackedRef = localStorage.getItem('ft_last_ref') || '';
     let lastKnownStatus = null;
     let trackTimer = null;
+    let bannerTimer = null;
     let latestFcmToken = localStorage.getItem('ft_fcm_token') || null;
 
     const TERMINALS_BY_DEST = {
@@ -224,6 +234,21 @@
       Completed: 'Transfer completed. Thank you for riding with us.',
       Cancelled: 'This booking was cancelled.'
     };
+
+    function dismissStatusBanner() {
+      clearTimeout(bannerTimer);
+      document.getElementById('global-status-banner')?.classList.add('hidden');
+    }
+
+    function showGlobalStatusBanner(ref, status) {
+      const banner = document.getElementById('global-status-banner');
+      const textEl = document.getElementById('global-status-text');
+      if (!banner || !textEl) return;
+      textEl.textContent = `🔔 ${ref}: ${status} — ${STATUS_MESSAGES[status] || ''}`;
+      banner.classList.remove('hidden');
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => banner.classList.add('hidden'), 8000);
+    }
 
     function setApiStatus(state, text) {
       const el = document.getElementById('api-status');
@@ -539,7 +564,6 @@
     }
 
     function closeTrackView() {
-      clearInterval(trackTimer);
       document.getElementById('track-card').classList.add('hidden');
       document.getElementById('success-card').classList.add('hidden');
       document.getElementById('booking-form').classList.remove('hidden');
@@ -557,15 +581,17 @@
 
     async function checkTrackedBooking(manual = false) {
       const input = document.getElementById('track-ref-input');
-      const ref = (input.value || trackedRef || '').trim().toUpperCase();
+      const ref = (input?.value || trackedRef || '').trim().toUpperCase();
       const errBox = document.getElementById('track-error');
       const alertBox = document.getElementById('track-alert');
       const resBox = document.getElementById('track-result');
 
-      errBox.classList.add('hidden');
+      errBox?.classList.add('hidden');
       if (!ref) {
-        errBox.textContent = 'Please enter a booking reference (e.g. FT-10533).';
-        errBox.classList.remove('hidden');
+        if (manual && errBox) {
+          errBox.textContent = 'Please enter a booking reference (e.g. FT-10533).';
+          errBox.classList.remove('hidden');
+        }
         return;
       }
 
@@ -579,18 +605,23 @@
         const booking = list.find((b) => String(b.ref).toUpperCase() === ref);
 
         if (!booking) {
-          errBox.textContent = `Booking ${ref} not found.`;
-          errBox.classList.remove('hidden');
-          resBox.classList.add('hidden');
+          if (manual && errBox) {
+            errBox.textContent = `Booking ${ref} not found.`;
+            errBox.classList.remove('hidden');
+          }
+          resBox?.classList.add('hidden');
           return;
         }
 
         if (lastKnownStatus && lastKnownStatus !== booking.status) {
-          alertBox.textContent = `🔔 Status updated: ${booking.status}`;
-          alertBox.classList.remove('hidden');
+          if (alertBox) {
+            alertBox.textContent = `🔔 Status updated: ${booking.status}`;
+            alertBox.classList.remove('hidden');
+          }
+          showGlobalStatusBanner(booking.ref, booking.status);
           playStatusSound();
         } else if (manual) {
-          alertBox.classList.add('hidden');
+          alertBox?.classList.add('hidden');
         }
         lastKnownStatus = booking.status;
 
@@ -602,10 +633,12 @@
           <div><strong>Pickup:</strong> ${booking.pickup_address}, ${booking.pickup_postcode}</div>
           <div><strong>Total:</strong> £${Number(booking.total_price || 0).toFixed(2)}</div>
         `;
-        resBox.classList.remove('hidden');
+        resBox?.classList.remove('hidden');
       } catch (err) {
-        errBox.textContent = 'Could not check booking status.';
-        errBox.classList.remove('hidden');
+        if (manual && errBox) {
+          errBox.textContent = 'Could not check booking status.';
+          errBox.classList.remove('hidden');
+        }
       }
     }
 
@@ -620,6 +653,14 @@
       });
 
       document.getElementById('booking-form')?.addEventListener('submit', handleBookingSubmit);
+
+      if (trackedRef) {
+        checkTrackedBooking(false);
+        clearInterval(trackTimer);
+        trackTimer = setInterval(() => {
+          if (trackedRef) checkTrackedBooking(false);
+        }, 15000);
+      }
     });
   </script>
 </body>
