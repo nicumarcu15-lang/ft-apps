@@ -1,4 +1,3 @@
-HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -114,7 +113,7 @@ HTML
     <section id="fares-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Fixed Fares</h2>
-        <p class="text-xs text-slate-500">One-way fixed fares (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet.</p>
+        <p class="text-xs text-slate-500">One-way fixed fares (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet instead of drop-off.</p>
       </div>
       <div id="fares-list-view" class="divide-y divide-slate-100 text-xs">
         <div class="py-4 text-center text-slate-400">Loading fares...</div>
@@ -348,10 +347,10 @@ HTML
     function calculateBreakdown(code, fare, direction) {
       if (!fare) return null;
       const base = Number(fare.estate_fare || 0);
-      const dropoff = Number(fare.dropoff_fee || 0);
-      const tunnel = Number(fare.dartford_fee || 0);
       const airport = isAirportFare(code, fare);
-      const meetAndGreet = direction === 'to_folkestone' && airport ? MEET_AND_GREET_FEE : 0;
+      const dropoff = (direction === 'to_folkestone' && airport) ? 0 : Number(fare.dropoff_fee || 0);
+      const tunnel = Number(fare.dartford_fee || 0);
+      const meetAndGreet = (direction === 'to_folkestone' && airport) ? MEET_AND_GREET_FEE : 0;
       const total = Number((base + dropoff + tunnel + meetAndGreet).toFixed(2));
       return { base, dropoff, tunnel, meetAndGreet, total, airport, tunnelLabel: getTunnelLabel(code, fare) };
     }
@@ -388,7 +387,7 @@ HTML
       const airportSelected = isAirportFare(code, fare);
 
       if (bookingDirection === 'to_folkestone') {
-        if (subtitle) subtitle.textContent = 'Pickup from airport or town to Folkestone (includes £14 Meet & Greet for airports)';
+        if (subtitle) subtitle.textContent = 'Pickup from airport or town to Folkestone (includes £14 Meet & Greet for airports, no drop-off fee)';
         if (destLabel) destLabel.textContent = 'Pickup Location / Airport *';
         if (terminalLabel) terminalLabel.textContent = 'Arrival Terminal *';
         if (addrLabel) addrLabel.textContent = 'Drop-off Street Address (Folkestone / Area) *';
@@ -471,7 +470,7 @@ HTML
         const notes = [];
         if (calc.dropoff > 0) notes.push(`Drop-off ${formatGBP(calc.dropoff)}`);
         if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)}`);
-        if (calc.airport) notes.push(`+${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on return`);
+        if (calc.airport) notes.push(`${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on pickup`);
         return `
           <div class="py-3 flex items-center justify-between gap-2">
             <div>
