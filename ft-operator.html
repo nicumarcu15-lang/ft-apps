@@ -80,6 +80,7 @@
     const autoSmsSentRefs = new Set();
 
     const FINAL_STATUSES = new Set(['Completed', 'Cancelled']);
+    const AIRPORT_CODES = new Set(['LHR', 'LGW', 'STN', 'LTN', 'LCY']);
 
     const STATUS_STYLES = {
       'Pending': 'bg-amber-400/20 text-amber-300 border-amber-400/40',
@@ -124,6 +125,25 @@
       if (!waDigits) return '';
       const body = getArrivedMessage(booking);
       return `https://wa.me/${waDigits}?text=${encodeURIComponent(body)}`;
+    }
+
+    function buildFlightTrackUrl(job) {
+      const flight = String(job?.flight_number || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (flight) {
+        return `https://www.flightradar24.com/${encodeURIComponent(flight)}`;
+      }
+      const code = String(job?.destination_code || '').trim().toUpperCase();
+      const name = String(job?.destination_name || '').trim();
+      const isAirport = AIRPORT_CODES.has(code) || /airport/i.test(name);
+      if (!isAirport) return '';
+      return `https://www.google.com/search?q=${encodeURIComponent(`${code || name} arrivals live`)}`;
+    }
+
+    function openFlightTracker(ref) {
+      const job = allBookings.find((b) => b.ref === ref);
+      const url = buildFlightTrackUrl(job);
+      if (!url) return;
+      window.open(url, '_blank', 'noopener');
     }
 
     function openArrivedSmsByRef(ref) {
@@ -401,6 +421,7 @@
       const phone = String(job.customer_phone || '').replace(/[^0-9+]/g, '');
       const waUrl = buildWhatsAppUrl(job);
       const smsUrl = buildSmsUrl(job);
+      const flightTrackUrl = buildFlightTrackUrl(job);
 
       ws.innerHTML = `
         <section class="bg-navy-900 border border-white/10 rounded-3xl overflow-hidden shadow-xl flex-1 flex flex-col">
@@ -473,6 +494,12 @@
                 ${smsUrl ? `<a href="${smsUrl}" class="py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-center text-xs font-extrabold text-white">✉️ SMS Arrived</a>` : ''}
                 ${phone ? `<button type="button" onclick="copyArrivedMessageByRef('${job.ref}')" class="py-3 rounded-xl bg-white/10 hover:bg-white/20 text-center text-xs font-extrabold text-white">📋 Copy Msg</button>` : ''}
               </div>
+
+              ${flightTrackUrl ? `
+                <button type="button" onclick="openFlightTracker('${job.ref}')" class="w-full py-3 rounded-xl bg-gold-500/20 hover:bg-gold-500/30 border border-gold-400/40 text-gold-300 text-xs font-extrabold">
+                  ✈️ Track Flight ${job.flight_number ? `(${job.flight_number})` : `(${job.destination_code || job.destination_name})`}
+                </button>
+              ` : ''}
             </div>
           `}
 
