@@ -1,3 +1,4 @@
+HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -38,22 +39,22 @@
     </div>
   </header>
 
-  <!-- Filters -->
+  <!-- Tabs: Active vs History -->
   <div class="bg-white border-b border-slate-200 px-4 py-2.5 sticky top-[68px] z-10">
-    <div class="max-w-lg mx-auto flex gap-2 overflow-x-auto pb-0.5">
-      <button type="button" onclick="setFilter('All')" data-filter="All" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-navy-900 text-white whitespace-nowrap">All</button>
-      <button type="button" onclick="setFilter('Pending')" data-filter="Pending" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Pending</button>
-      <button type="button" onclick="setFilter('Accepted')" data-filter="Accepted" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Accepted</button>
-      <button type="button" onclick="setFilter('Driver Arrived')" data-filter="Driver Arrived" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Driver Arrived</button>
-      <button type="button" onclick="setFilter('Passenger on Board')" data-filter="Passenger on Board" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Passenger on Board</button>
-      <button type="button" onclick="setFilter('Completed')" data-filter="Completed" class="filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap">Completed</button>
+    <div class="max-w-lg mx-auto flex gap-2">
+      <button type="button" id="tab-active" onclick="setTab('active')" class="flex-1 py-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white transition">
+        Active Jobs (<span id="active-count">0</span>)
+      </button>
+      <button type="button" id="tab-history" onclick="setTab('history')" class="flex-1 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 transition">
+        History (<span id="history-count">0</span>)
+      </button>
     </div>
   </div>
 
   <!-- Main Content -->
   <main class="flex-1 max-w-lg w-full mx-auto p-4 space-y-3 pb-12">
     <div id="alert-banner" class="hidden p-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold text-center">
-      🔔 Rezervare nouă! Verifică lista Pending.
+      🔔 Rezervare nouă! Verifică lista Active.
     </div>
     <div id="error-box" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"></div>
     <div id="bookings-list" class="space-y-3">
@@ -64,9 +65,10 @@
   <script>
     const API_BASE = 'https://ft-api.nicumarcu15.workers.dev';
     let allBookings = [];
-    let currentFilter = 'All';
+    let currentTab = 'active';
     let soundEnabled = true;
     let knownPendingRefs = null;
+    const updatingRefs = new Set();
 
     const STATUS_STYLES = {
       'Pending': 'bg-amber-100 text-amber-800 border-amber-200',
@@ -77,13 +79,14 @@
       'Cancelled': 'bg-rose-100 text-rose-800 border-rose-200'
     };
 
-    const STATUS_ACTIONS = [
-      'Accepted',
-      'Driver Arrived',
-      'Passenger on Board',
-      'Completed',
-      'Cancelled'
-    ];
+    const NEXT_STEP = {
+      'Pending': { nextStatus: 'Accepted', label: '✓ Accept Booking', style: 'bg-blue-600 hover:bg-blue-500 text-white border-blue-600' },
+      'Accepted': { nextStatus: 'Driver Arrived', label: '📍 Driver Arrived', style: 'bg-purple-600 hover:bg-purple-500 text-white border-purple-600' },
+      'Driver Arrived': { nextStatus: 'Passenger on Board', label: '🚖 Passenger on Board (POB)', style: 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-600' },
+      'Passenger on Board': { nextStatus: 'Completed', label: '✓ Complete Job', style: 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600' }
+    };
+
+    const FINAL_STATUSES = new Set(['Completed', 'Cancelled']);
 
     function setApiStatus(state, text) {
       const el = document.getElementById('api-status');
@@ -197,15 +200,17 @@
       return Number.isInteger(num) ? `£${num}` : `£${num.toFixed(2)}`;
     }
 
-    function setFilter(status) {
-      currentFilter = status;
-      document.querySelectorAll('.filter-btn').forEach((btn) => {
-        if (btn.dataset.filter === status) {
-          btn.className = 'filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-navy-900 text-white whitespace-nowrap';
-        } else {
-          btn.className = 'filter-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 whitespace-nowrap';
-        }
-      });
+    function setTab(tab) {
+      currentTab = tab;
+      const activeBtn = document.getElementById('tab-active');
+      const historyBtn = document.getElementById('tab-history');
+      if (tab === 'active') {
+        activeBtn.className = 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white transition';
+        historyBtn.className = 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 transition';
+      } else {
+        historyBtn.className = 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white transition';
+        activeBtn.className = 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 transition';
+      }
       renderBookings();
     }
 
@@ -223,41 +228,69 @@
       }
     }
 
+    function urgencyLabel(iso) {
+      if (!iso) return '';
+      const diffMin = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+      if (Number.isNaN(diffMin)) return '';
+      if (diffMin < 0) return `Overdue by ${Math.abs(diffMin)} min`;
+      if (diffMin < 60) return `In ${diffMin} min`;
+      const h = Math.floor(diffMin / 60);
+      const m = diffMin % 60;
+      return `In ${h}h ${m}m`;
+    }
+
+    function sortByUrgency(list) {
+      return [...list].sort((a, b) => {
+        const ta = a.pickup_datetime ? new Date(a.pickup_datetime).getTime() : Number.MAX_SAFE_INTEGER;
+        const tb = b.pickup_datetime ? new Date(b.pickup_datetime).getTime() : Number.MAX_SAFE_INTEGER;
+        return ta - tb;
+      });
+    }
+
     function renderBookings() {
       const container = document.getElementById('bookings-list');
       if (!container) return;
 
-      const filtered = currentFilter === 'All'
-        ? allBookings
-        : allBookings.filter((b) => b.status === currentFilter);
+      const activeJobs = sortByUrgency(allBookings.filter((b) => !FINAL_STATUSES.has(b.status || 'Pending')));
+      const historyJobs = [...allBookings.filter((b) => FINAL_STATUSES.has(b.status || ''))].sort((a, b) => {
+        const ta = a.updated_at ? new Date(a.updated_at).getTime() : (a.pickup_datetime ? new Date(a.pickup_datetime).getTime() : 0);
+        const tb = b.updated_at ? new Date(b.updated_at).getTime() : (b.pickup_datetime ? new Date(b.pickup_datetime).getTime() : 0);
+        return tb - ta;
+      });
 
-      if (!filtered.length) {
-        container.innerHTML = `<div class="text-center text-xs text-slate-500 py-10 bg-white rounded-2xl border border-slate-200">No bookings in "${currentFilter}".</div>`;
+      document.getElementById('active-count').textContent = activeJobs.length;
+      document.getElementById('history-count').textContent = historyJobs.length;
+
+      const list = currentTab === 'active' ? activeJobs : historyJobs;
+
+      if (!list.length) {
+        const msg = currentTab === 'active' ? 'No active jobs right now.' : 'No completed or cancelled jobs in History.';
+        container.innerHTML = `<div class="text-center text-xs text-slate-500 py-10 bg-white rounded-2xl border border-slate-200">${msg}</div>`;
         return;
       }
 
-      container.innerHTML = filtered.map((b) => {
-        const badgeClass = STATUS_STYLES[b.status] || 'bg-slate-100 text-slate-700 border-slate-200';
+      container.innerHTML = list.map((b) => {
+        const currentStatus = b.status || 'Pending';
+        const isFinal = FINAL_STATUSES.has(currentStatus);
+        const isBusy = updatingRefs.has(b.ref);
+        const badgeClass = STATUS_STYLES[currentStatus] || 'bg-slate-100 text-slate-700 border-slate-200';
         const phone = String(b.customer_phone || '').replace(/[^0-9+]/g, '');
         const waDigits = phone.replace(/^\+/, '').replace(/^0/, '44');
-
-        const buttons = STATUS_ACTIONS.map((st) => {
-          const active = b.status === st;
-          const btnClass = active
-            ? 'bg-navy-900 text-white border-navy-900'
-            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
-          return `<button type="button" onclick="updateBookingStatus('${b.ref}', '${st}')" class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition ${btnClass}">${st}</button>`;
-        }).join('');
+        const step = NEXT_STEP[currentStatus];
+        const urg = !isFinal ? urgencyLabel(b.pickup_datetime) : '';
 
         return `
           <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
             <div class="flex items-start justify-between gap-2">
               <div>
-                <div class="text-sm font-black text-navy-900">${b.ref || 'FT-?'}</div>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-black text-navy-900">${b.ref || 'FT-?'}</span>
+                  ${urg ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gold-400/25 text-navy-900">${urg}</span>` : ''}
+                </div>
                 <div class="text-[11px] text-slate-500">${formatDateTime(b.pickup_datetime)}</div>
               </div>
               <div class="text-right">
-                <span class="inline-block text-[10px] font-bold px-2.5 py-1 rounded-full border ${badgeClass}">${b.status || 'Pending'}</span>
+                <span class="inline-block text-[10px] font-bold px-2.5 py-1 rounded-full border ${badgeClass}">${currentStatus}</span>
                 <div class="text-sm font-black text-navy-900 mt-1">${formatGBP(b.total_price)}</div>
               </div>
             </div>
@@ -274,9 +307,20 @@
               ${waDigits ? `<a href="https://wa.me/${waDigits}" target="_blank" rel="noopener" class="flex-1 text-center py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">💬 WhatsApp</a>` : ''}
             </div>
 
-            <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
-              ${buttons}
-            </div>
+            ${!isFinal && step ? `
+              <div class="flex gap-2 pt-1">
+                <button type="button" ${isBusy ? 'disabled' : ''} onclick="updateBookingStatus('${b.ref}', '${step.nextStatus}')" class="flex-1 py-3.5 px-3 rounded-xl border text-sm font-extrabold shadow-sm transition active:scale-[0.99] ${isBusy ? 'bg-slate-200 text-slate-500 border-slate-200' : step.style}">
+                  ${isBusy ? 'Updating...' : step.label}
+                </button>
+                ${currentStatus === 'Pending' ? `
+                  <button type="button" ${isBusy ? 'disabled' : ''} onclick="updateBookingStatus('${b.ref}', 'Cancelled')" class="px-3 py-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">
+                    ✕
+                  </button>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="text-[11px] font-semibold text-slate-400 pt-1">Archived (${currentStatus})</div>
+            `}
           </article>
         `;
       }).join('');
@@ -315,7 +359,16 @@
     }
 
     async function updateBookingStatus(ref, status) {
+      const booking = allBookings.find((b) => b.ref === ref);
+      if (!booking) return;
+      if (FINAL_STATUSES.has(booking.status)) return;
+      if (booking.status === status) return;
+      if (updatingRefs.has(ref)) return;
+
+      updatingRefs.add(ref);
+      renderBookings();
       clearError();
+
       try {
         const res = await fetch(`${API_BASE}/api/bookings/${encodeURIComponent(ref)}/status`, {
           method: 'PATCH',
@@ -329,6 +382,9 @@
         await loadBookings(false);
       } catch (err) {
         showError(`Eroare la actualizarea statusului pentru ${ref}: ${err.message}`);
+      } finally {
+        updatingRefs.delete(ref);
+        renderBookings();
       }
     }
 
