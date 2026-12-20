@@ -762,4 +762,97 @@
 
       errBox?.classList.add('hidden');
       if (!ref) {
-        if (manual
+        if (manual && errBox) {
+          errBox.textContent = 'Please enter a booking reference (e.g. FT-10533).';
+          errBox.classList.remove('hidden');
+        }
+        return;
+      }
+
+      trackedRef = ref;
+      localStorage.setItem('ft_last_ref', ref);
+
+      try {
+        const res = await fetch(`${API_BASE}/api/bookings`, { cache: 'no-store' });
+        const data = await res.json();
+        const list = Array.isArray(data?.bookings) ? data.bookings : [];
+        const booking = list.find((b) => String(b.ref || b.booking_ref || '').trim().toUpperCase() === ref);
+
+        if (!booking) {
+          if (manual && errBox) {
+            errBox.textContent = `Booking ${ref} not found.`;
+            errBox.classList.remove('hidden');
+          }
+          resBox?.classList.add('hidden');
+          return;
+        }
+
+        const currentStatus = String(booking.status || 'Pending');
+        if (lastKnownStatus && lastKnownStatus !== currentStatus) {
+          if (alertBox) {
+            alertBox.textContent = `🔔 Status updated: ${currentStatus}`;
+            alertBox.classList.remove('hidden');
+          }
+          showGlobalStatusBanner(booking.ref, currentStatus);
+          playStatusSound();
+        } else if (manual) {
+          alertBox?.classList.add('hidden');
+        }
+        lastKnownStatus = currentStatus;
+
+        const statusEl = document.getElementById('track-res-status');
+        document.getElementById('track-res-ref').textContent = booking.ref;
+        if (statusEl) {
+          statusEl.textContent = currentStatus;
+          statusEl.className = STATUS_BADGE_CLASSES[currentStatus] || STATUS_BADGE_CLASSES.Pending;
+        }
+        document.getElementById('track-res-msg').textContent = STATUS_MESSAGES[currentStatus] || '';
+        document.getElementById('track-res-details').innerHTML = `
+          <div><strong>Destination:</strong> ${booking.destination_name || booking.destination_code || '-'} (${booking.terminal || 'N/A'})</div>
+          <div><strong>Pickup:</strong> ${booking.pickup_address || '-'}, ${booking.pickup_postcode || ''}</div>
+          <div><strong>Total:</strong> £${Number(booking.total_price || 0).toFixed(2)}</div>
+        `;
+        resBox?.classList.remove('hidden');
+      } catch (err) {
+        if (manual && errBox) {
+          errBox.textContent = 'Could not check booking status.';
+          errBox.classList.remove('hidden');
+        }
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      setMinPickupDateTime();
+      loadFares();
+      registerPushToken();
+      renderMyBookingsBar();
+
+      document.getElementById('destination')?.addEventListener('change', (e) => {
+        updateTerminalOptions(e.target.value);
+        updatePriceBox();
+      });
+
+      document.getElementById('booking-form')?.addEventListener('submit', handleBookingSubmit);
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') syncTrackedStatusNow();
+      });
+
+      window.addEventListener('focus', () => syncTrackedStatusNow());
+
+      const appPlugin = window.Capacitor?.Plugins?.App;
+      appPlugin?.addListener?.('appStateChange', ({ isActive }) => {
+        if (isActive) syncTrackedStatusNow();
+      });
+
+      if (trackedRef) {
+        openTrackView(trackedRef);
+        clearInterval(trackTimer);
+        trackTimer = setInterval(() => {
+          if (trackedRef) checkTrackedBooking(false);
+        }, 15000);
+      }
+    });
+  </script>
+</body>
+</html>
