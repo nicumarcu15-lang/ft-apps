@@ -130,7 +130,7 @@
     function buildFlightTrackUrl(job) {
       const flight = String(job?.flight_number || '').trim().toUpperCase().replace(/\s+/g, '');
       if (flight) {
-        return `https://www.flightradar24.com/${encodeURIComponent(flight)}`;
+        return `https://www.google.com/search?q=${encodeURIComponent(`${flight} flight status`)}`;
       }
       const code = String(job?.destination_code || '').trim().toUpperCase();
       const name = String(job?.destination_name || '').trim();
