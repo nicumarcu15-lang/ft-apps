@@ -1,4 +1,3 @@
-HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -110,13 +109,11 @@ HTML
       <div id="my-bookings-list" class="flex flex-wrap gap-1.5"></div>
     </section>
 
-    <!-- Fixed Fares View (Hidden by default) -->
+    <!-- Fixed Fares View -->
     <section id="fares-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="text-lg font-extrabold text-navy-900">Fixed Fares</h2>
-          <p class="text-xs text-slate-500">One-way from Folkestone (Estate Car, up to 4 pax)</p>
-        </div>
+      <div>
+        <h2 class="text-lg font-extrabold text-navy-900">Fixed Fares</h2>
+        <p class="text-xs text-slate-500">One-way from Folkestone (Estate Car, up to 4 pax)</p>
       </div>
       <div id="fares-list-view" class="divide-y divide-slate-100 text-xs">
         <div class="py-4 text-center text-slate-400">Loading fares...</div>
@@ -126,7 +123,7 @@ HTML
       </button>
     </section>
 
-    <!-- Track Booking View (Hidden by default) -->
+    <!-- Track Booking View -->
     <section id="track-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div class="flex items-center justify-between">
         <div>
@@ -155,29 +152,13 @@ HTML
         <div id="track-res-details" class="space-y-1 pt-2 border-t border-slate-200 text-slate-700"></div>
       </div>
 
-      <button type="button" onclick="closeSubViews()" class="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 font-bold text-sm">
-        ← Back to Booking Form
-      </button>
-    </section>
+      <a id="track-wa-link" href="#" target="_blank" rel="noopener" class="hidden w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm text-center">
+        💬 Send Summary on WhatsApp
+      </a>
 
-    <!-- Success View (Hidden until booking is submitted) -->
-    <section id="success-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-6 text-center space-y-4">
-      <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl mx-auto">✓</div>
-      <h2 class="text-xl font-extrabold text-navy-900">Booking Received!</h2>
-      <p class="text-xs text-slate-600">Your reference number is:</p>
-      <div id="conf-ref" class="text-2xl font-black text-gold-600 tracking-wide">FT-00000</div>
-      <div id="conf-summary" class="bg-slate-50 rounded-2xl p-4 text-left text-xs space-y-1.5 border border-slate-200"></div>
-      <div class="flex flex-col gap-2.5 pt-2">
-        <button type="button" onclick="openTrackView(document.getElementById('conf-ref').textContent)" class="w-full py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-900 font-extrabold text-sm">
-          📍 Track Status Live
-        </button>
-        <a id="conf-wa-link" href="#" target="_blank" rel="noopener" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm text-center">
-          💬 Send Summary on WhatsApp
-        </a>
-        <button type="button" onclick="resetForm()" class="w-full py-3 rounded-xl bg-navy-900 text-white font-bold text-sm">
-          Book Another Transfer
-        </button>
-      </div>
+      <button type="button" onclick="resetForm()" class="w-full py-3 rounded-xl bg-navy-900 text-white font-bold text-sm">
+        + Book Another Transfer
+      </button>
     </section>
 
     <!-- Booking Form -->
@@ -189,7 +170,6 @@ HTML
 
       <div id="error-box" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"></div>
 
-      <!-- Destination -->
       <div>
         <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Destination *</label>
         <select id="destination" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-navy-900 outline-none focus:ring-2 focus:ring-gold-500">
@@ -197,7 +177,6 @@ HTML
         </select>
       </div>
 
-      <!-- Terminal (only for airports) -->
       <div id="terminal-wrap">
         <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Airport Terminal *</label>
         <select id="terminal" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-navy-900 outline-none focus:ring-2 focus:ring-gold-500">
@@ -205,7 +184,6 @@ HTML
         </select>
       </div>
 
-      <!-- Live Price Box -->
       <div class="bg-navy-900 text-white rounded-2xl p-4 flex items-center justify-between">
         <div>
           <div class="text-[10px] uppercase tracking-wider text-slate-300">Fixed Total Fare</div>
@@ -214,7 +192,6 @@ HTML
         <div id="total-price" class="text-2xl font-black text-white">£0</div>
       </div>
 
-      <!-- Pickup Address -->
       <div class="space-y-2.5 pt-1">
         <div>
           <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Pickup Street Address *</label>
@@ -232,7 +209,6 @@ HTML
         </div>
       </div>
 
-      <!-- Date & Time -->
       <div class="grid grid-cols-2 gap-2.5">
         <div>
           <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Pickup Date *</label>
@@ -245,7 +221,6 @@ HTML
       </div>
       <p class="text-[11px] text-slate-500 -mt-2">Online bookings require at least 12 hours advance notice.</p>
 
-      <!-- Passengers & Luggage -->
       <div class="grid grid-cols-2 gap-2.5">
         <div>
           <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Passengers</label>
@@ -268,7 +243,6 @@ HTML
         </div>
       </div>
 
-      <!-- Customer Details -->
       <div class="space-y-2.5 pt-2 border-t border-slate-100">
         <input type="text" id="customer_name" required placeholder="Full Name *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-gold-500">
         <div class="grid grid-cols-2 gap-2.5">
@@ -289,7 +263,7 @@ HTML
     const WHATSAPP_NUMBER = '447386966115';
     let faresMap = {};
     let soundEnabled = true;
-    let trackedRef = localStorage.getItem('ft_last_ref') || '';
+    let trackedRef = String(localStorage.getItem('ft_last_ref') || '').trim().toUpperCase();
     let lastKnownStatus = null;
     let trackTimer = null;
     let bannerTimer = null;
@@ -312,6 +286,15 @@ HTML
       Cancelled: 'This booking was cancelled.'
     };
 
+    const STATUS_BADGE_CLASSES = {
+      Pending: 'text-[11px] font-bold px-2.5 py-1 rounded-full border bg-amber-100 text-amber-800 border-amber-200',
+      Accepted: 'text-[11px] font-bold px-2.5 py-1 rounded-full border bg-blue-100 text-blue-800 border-blue-200',
+      'Driver Arrived': 'text-[11px] font-bold px-2.5 py-1 rounded-full border bg-purple-100 text-purple-800 border-purple-200',
+      'Passenger on Board': 'text-[11px] font-bold px-2.5 py-1 rounded-full border bg-indigo-100 text-indigo-800 border-indigo-200',
+      Completed: 'text-[11px] font-bold px-2.5 py-1 rounded-full border bg-emerald-100 text-emerald-800 border-emerald-200',
+      Cancelled: 'text-[11px] font-bold px-2.5 py-1 rounded-full border bg-rose-100 text-rose-800 border-rose-200'
+    };
+
     function openSideMenu() {
       document.getElementById('menu-backdrop')?.classList.remove('hidden');
       document.getElementById('side-menu')?.classList.remove('-translate-x-full');
@@ -325,19 +308,14 @@ HTML
 
     function navTo(section) {
       closeSideMenu();
-      if (section === 'book') {
-        closeSubViews();
-      } else if (section === 'track') {
-        openTrackView();
-      } else if (section === 'fares') {
-        openFaresView();
-      }
+      if (section === 'book') closeSubViews();
+      else if (section === 'track') openTrackView();
+      else if (section === 'fares') openFaresView();
     }
 
     function openFaresView() {
       document.getElementById('booking-form').classList.add('hidden');
       document.getElementById('track-card').classList.add('hidden');
-      document.getElementById('success-card').classList.add('hidden');
       document.getElementById('fares-card').classList.remove('hidden');
       renderMyBookingsBar();
       renderFaresList();
@@ -346,7 +324,6 @@ HTML
     function closeSubViews() {
       document.getElementById('track-card').classList.add('hidden');
       document.getElementById('fares-card').classList.add('hidden');
-      document.getElementById('success-card').classList.add('hidden');
       document.getElementById('booking-form').classList.remove('hidden');
       renderMyBookingsBar();
     }
@@ -390,10 +367,9 @@ HTML
 
     function saveBookingRef(ref, destinationName = '') {
       if (!ref) return;
-      const cleanRef = String(ref).toUpperCase();
+      const cleanRef = String(ref).trim().toUpperCase();
       trackedRef = cleanRef;
       localStorage.setItem('ft_last_ref', cleanRef);
-
       const list = getSavedRefs().filter((item) => item.ref !== cleanRef);
       list.unshift({ ref: cleanRef, dest: destinationName });
       localStorage.setItem('ft_saved_refs', JSON.stringify(list.slice(0, 5)));
@@ -406,20 +382,16 @@ HTML
       const menuList = document.getElementById('menu-bookings-list');
 
       const refs = getSavedRefs();
-      if (!refs.length && trackedRef) {
-        refs.push({ ref: trackedRef, dest: '' });
-      }
+      if (!refs.length && trackedRef) refs.push({ ref: trackedRef, dest: '' });
 
       if (menuList) {
-        if (!refs.length) {
-          menuList.innerHTML = '<div class="text-xs text-slate-400">No bookings yet.</div>';
-        } else {
-          menuList.innerHTML = refs.map((item) => `
-            <button type="button" onclick="closeSideMenu(); openTrackView('${item.ref}')" class="w-full text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-navy-900">
-              📍 ${item.ref}${item.dest ? ` · ${item.dest}` : ''}
-            </button>
-          `).join('');
-        }
+        menuList.innerHTML = refs.length
+          ? refs.map((item) => `
+              <button type="button" onclick="closeSideMenu(); openTrackView('${item.ref}')" class="w-full text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-navy-900">
+                📍 ${item.ref}${item.dest ? ` · ${item.dest}` : ''}
+              </button>
+            `).join('')
+          : '<div class="text-xs text-slate-400">No bookings yet.</div>';
       }
 
       if (!bar || !container) return;
@@ -428,7 +400,6 @@ HTML
         bar.classList.add('hidden');
         return;
       }
-
       bar.classList.remove('hidden');
       container.innerHTML = refs.map((item) => `
         <button type="button" onclick="openTrackView('${item.ref}')" class="px-3 py-1.5 rounded-xl bg-navy-900/5 hover:bg-navy-900/10 border border-slate-200 text-xs font-extrabold text-navy-900">
@@ -456,13 +427,11 @@ HTML
       const el = document.getElementById('api-status');
       if (!el) return;
       el.textContent = text;
-      if (state === 'live') {
-        el.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
-      } else if (state === 'offline') {
-        el.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-rose-500/20 text-rose-300';
-      } else {
-        el.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-amber-500/20 text-amber-300';
-      }
+      el.className = state === 'live'
+        ? 'text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300'
+        : state === 'offline'
+          ? 'text-[10px] font-bold px-2 py-1 rounded-full bg-rose-500/20 text-rose-300'
+          : 'text-[10px] font-bold px-2 py-1 rounded-full bg-amber-500/20 text-amber-300';
     }
 
     function showError(msg) {
@@ -474,8 +443,17 @@ HTML
     }
 
     function clearError() {
-      const box = document.getElementById('error-box');
-      if (box) box.classList.add('hidden');
+      document.getElementById('error-box')?.classList.add('hidden');
+    }
+
+    async function syncTrackedStatusNow(refOverride = null) {
+      const clean = String(refOverride || trackedRef || localStorage.getItem('ft_last_ref') || '').trim().toUpperCase();
+      if (!clean) return;
+      trackedRef = clean;
+      localStorage.setItem('ft_last_ref', clean);
+      const input = document.getElementById('track-ref-input');
+      if (input) input.value = clean;
+      await checkTrackedBooking(false);
     }
 
     async function registerPushToken(bookingRef = null) {
@@ -528,6 +506,23 @@ HTML
           });
         });
 
+        push.addListener('pushNotificationReceived', async (notif) => {
+          const data = notif?.data || {};
+          const refFromPush = data.booking_ref || data.ref || data.bookingRef || null;
+          if (refFromPush) saveBookingRef(refFromPush);
+          await syncTrackedStatusNow(refFromPush);
+          if (data.status) showGlobalStatusBanner(refFromPush || trackedRef || 'FT', data.status);
+          playStatusSound();
+        });
+
+        push.addListener('pushNotificationActionPerformed', async (event) => {
+          const data = event?.notification?.data || {};
+          const refFromPush = data.booking_ref || data.ref || data.bookingRef || null;
+          if (refFromPush) saveBookingRef(refFromPush);
+          openTrackView(refFromPush || trackedRef);
+          await syncTrackedStatusNow(refFromPush);
+        });
+
         await push.register();
       } catch (err) {
         console.warn('Client push setup failed:', err);
@@ -563,24 +558,12 @@ HTML
       const btn = document.getElementById('client-sound-btn');
       const menuBadge = document.getElementById('menu-sound-badge');
       if (soundEnabled) {
-        if (btn) {
-          btn.textContent = '🔔 On';
-          btn.className = 'bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2.5 py-1.5 rounded-lg';
-        }
-        if (menuBadge) {
-          menuBadge.textContent = '🔔 On';
-          menuBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]';
-        }
+        if (btn) { btn.textContent = '🔔 On'; btn.className = 'bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2.5 py-1.5 rounded-lg'; }
+        if (menuBadge) { menuBadge.textContent = '🔔 On'; menuBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]'; }
         playStatusSound();
       } else {
-        if (btn) {
-          btn.textContent = '🔕 Off';
-          btn.className = 'bg-slate-200 text-slate-700 text-[10px] font-bold px-2.5 py-1.5 rounded-lg';
-        }
-        if (menuBadge) {
-          menuBadge.textContent = '🔕 Off';
-          menuBadge.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px]';
-        }
+        if (btn) { btn.textContent = '🔕 Off'; btn.className = 'bg-slate-200 text-slate-700 text-[10px] font-bold px-2.5 py-1.5 rounded-lg'; }
+        if (menuBadge) { menuBadge.textContent = '🔕 Off'; menuBadge.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px]'; }
       }
     }
 
@@ -588,7 +571,6 @@ HTML
       const wrap = document.getElementById('terminal-wrap');
       const select = document.getElementById('terminal');
       if (!wrap || !select) return;
-
       const list = TERMINALS_BY_DEST[code] || [];
       if (list.length) {
         wrap.classList.remove('hidden');
@@ -633,9 +615,7 @@ HTML
       try {
         const res = await fetch(`${API_BASE}/api/fares`, { cache: 'no-store' });
         const data = await res.json();
-        if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || 'Failed to load fares');
-        }
+        if (!res.ok || !data?.ok) throw new Error(data?.error || 'Failed to load fares');
         const list = Array.isArray(data.fares) ? data.fares : [];
         faresMap = {};
         const select = document.getElementById('destination');
@@ -646,17 +626,11 @@ HTML
             faresMap[fare.code] = fare;
             const opt = document.createElement('option');
             opt.value = fare.code;
-            const total = (
-              Number(fare.estate_fare || 0) +
-              Number(fare.dropoff_fee || 0) +
-              Number(fare.dartford_fee || 0)
-            ).toFixed(0);
+            const total = (Number(fare.estate_fare || 0) + Number(fare.dropoff_fee || 0) + Number(fare.dartford_fee || 0)).toFixed(0);
             opt.textContent = `${fare.name} — £${total}`;
             select.appendChild(opt);
           }
-          if (currentVal && faresMap[currentVal]) {
-            select.value = currentVal;
-          }
+          if (currentVal && faresMap[currentVal]) select.value = currentVal;
         }
         updateTerminalOptions(select?.value || '');
         updatePriceBox();
@@ -692,9 +666,7 @@ HTML
 
       const destCode = document.getElementById('destination').value;
       const fare = faresMap[destCode];
-      if (!fare) {
-        return showError('Please select a valid destination.');
-      }
+      if (!fare) return showError('Please select a valid destination.');
 
       const pickupDate = document.getElementById('pickup_date').value;
       const pickupTime = document.getElementById('pickup_time').value;
@@ -726,33 +698,22 @@ HTML
           body: JSON.stringify(payload)
         });
         const data = await res.json();
-        if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || 'Could not submit booking.');
-        }
+        if (!res.ok || !data?.ok) throw new Error(data?.error || 'Could not submit booking.');
 
-        saveBookingRef(data.ref, fare.name);
         lastKnownStatus = data.status || 'Pending';
+        saveBookingRef(data.ref, fare.name);
         await registerPushToken(data.ref);
-
-        document.getElementById('conf-ref').textContent = data.ref;
-        document.getElementById('conf-summary').innerHTML = `
-          <div><strong>Passenger:</strong> ${payload.customer_name}</div>
-          <div><strong>Pickup:</strong> ${payload.pickup_address}, ${payload.pickup_postcode}</div>
-          <div><strong>Destination:</strong> ${fare.name} (${payload.terminal})</div>
-          <div><strong>Date & Time:</strong> ${pickupDate} at ${pickupTime}</div>
-          <div><strong>Total Fare:</strong> £${Number(data.total_price || 0).toFixed(2)}</div>
-        `;
 
         const waText = encodeURIComponent(
           `Booking ${data.ref}: ${payload.customer_name}, ${payload.pickup_address} (${payload.pickup_postcode}) -> ${fare.name} (${payload.terminal}), ${pickupDate} ${pickupTime}, £${Number(data.total_price || 0).toFixed(2)}`
         );
-        document.getElementById('conf-wa-link').href = `https://wa.me/${WHATSAPP_NUMBER}?text=${waText}`;
+        const waLink = document.getElementById('track-wa-link');
+        if (waLink) {
+          waLink.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${waText}`;
+          waLink.classList.remove('hidden');
+        }
 
-        document.getElementById('booking-form').classList.add('hidden');
-        document.getElementById('track-card').classList.add('hidden');
-        document.getElementById('fares-card').classList.add('hidden');
-        document.getElementById('success-card').classList.remove('hidden');
-        renderMyBookingsBar();
+        openTrackView(data.ref);
       } catch (err) {
         showError(err.message || 'Booking failed.');
       } finally {
@@ -762,10 +723,9 @@ HTML
     }
 
     function openTrackView(ref = '') {
-      const targetRef = (ref || trackedRef || document.getElementById('track-ref-input').value || '').trim().toUpperCase();
+      const targetRef = String(ref || trackedRef || document.getElementById('track-ref-input').value || '').trim().toUpperCase();
       document.getElementById('booking-form').classList.add('hidden');
       document.getElementById('fares-card').classList.add('hidden');
-      document.getElementById('success-card').classList.add('hidden');
       document.getElementById('track-card').classList.remove('hidden');
       renderMyBookingsBar();
 
@@ -795,88 +755,11 @@ HTML
 
     async function checkTrackedBooking(manual = false) {
       const input = document.getElementById('track-ref-input');
-      const ref = (input?.value || trackedRef || '').trim().toUpperCase();
+      const ref = String(input?.value || trackedRef || '').trim().toUpperCase();
       const errBox = document.getElementById('track-error');
       const alertBox = document.getElementById('track-alert');
       const resBox = document.getElementById('track-result');
 
       errBox?.classList.add('hidden');
       if (!ref) {
-        if (manual && errBox) {
-          errBox.textContent = 'Please enter a booking reference (e.g. FT-10533).';
-          errBox.classList.remove('hidden');
-        }
-        return;
-      }
-
-      trackedRef = ref;
-      localStorage.setItem('ft_last_ref', ref);
-
-      try {
-        const res = await fetch(`${API_BASE}/api/bookings`, { cache: 'no-store' });
-        const data = await res.json();
-        const list = Array.isArray(data?.bookings) ? data.bookings : [];
-        const booking = list.find((b) => String(b.ref).toUpperCase() === ref);
-
-        if (!booking) {
-          if (manual && errBox) {
-            errBox.textContent = `Booking ${ref} not found.`;
-            errBox.classList.remove('hidden');
-          }
-          resBox?.classList.add('hidden');
-          return;
-        }
-
-        if (lastKnownStatus && lastKnownStatus !== booking.status) {
-          if (alertBox) {
-            alertBox.textContent = `🔔 Status updated: ${booking.status}`;
-            alertBox.classList.remove('hidden');
-          }
-          showGlobalStatusBanner(booking.ref, booking.status);
-          playStatusSound();
-        } else if (manual) {
-          alertBox?.classList.add('hidden');
-        }
-        lastKnownStatus = booking.status;
-
-        document.getElementById('track-res-ref').textContent = booking.ref;
-        document.getElementById('track-res-status').textContent = booking.status;
-        document.getElementById('track-res-msg').textContent = STATUS_MESSAGES[booking.status] || '';
-        document.getElementById('track-res-details').innerHTML = `
-          <div><strong>Destination:</strong> ${booking.destination_name} (${booking.terminal || 'N/A'})</div>
-          <div><strong>Pickup:</strong> ${booking.pickup_address}, ${booking.pickup_postcode}</div>
-          <div><strong>Total:</strong> £${Number(booking.total_price || 0).toFixed(2)}</div>
-        `;
-        resBox?.classList.remove('hidden');
-      } catch (err) {
-        if (manual && errBox) {
-          errBox.textContent = 'Could not check booking status.';
-          errBox.classList.remove('hidden');
-        }
-      }
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-      setMinPickupDateTime();
-      loadFares();
-      registerPushToken();
-      renderMyBookingsBar();
-
-      document.getElementById('destination')?.addEventListener('change', (e) => {
-        updateTerminalOptions(e.target.value);
-        updatePriceBox();
-      });
-
-      document.getElementById('booking-form')?.addEventListener('submit', handleBookingSubmit);
-
-      if (trackedRef) {
-        checkTrackedBooking(false);
-        clearInterval(trackTimer);
-        trackTimer = setInterval(() => {
-          if (trackedRef) checkTrackedBooking(false);
-        }, 15000);
-      }
-    });
-  </script>
-</body>
-</html>
+        if (manual
