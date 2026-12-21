@@ -991,28 +991,29 @@
       }
 
       try {
-        const returnUrl = `${window.location.origin}${window.location.pathname}?payment=success&ref=${encodeURIComponent(booking.ref)}`;
-        const cancelUrl = `${window.location.origin}${window.location.pathname}?payment=cancelled&ref=${encodeURIComponent(booking.ref)}`;
+        const baseReturn = `${window.location.origin}${window.location.pathname}`;
+        const returnUrl = `${baseReturn}?payment=success&ref=${encodeURIComponent(booking.ref)}`;
+        const cancelUrl = `${baseReturn}?payment=cancelled&ref=${encodeURIComponent(booking.ref)}`;
 
         let checkoutUrl = booking.checkout_url || booking.stripe_checkout_url || '';
 
         if (!checkoutUrl) {
-          const res = await fetch(`${API_BASE}/api/stripe/checkout`, {
+          const res = await fetch(`${API_BASE}/api/create-checkout-session`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+              ref: booking.ref,
               booking_ref: booking.ref,
               customer_email: booking.customer_email || null,
-              amount_gbp: Number(booking.total_price || 0),
               success_url: returnUrl,
               cancel_url: cancelUrl
             })
           });
           const data = await res.json();
-          if (!res.ok || !data?.ok || !data?.checkout_url) {
-            throw new Error(data?.error || 'Stripe checkout is not yet enabled on ft-api.');
+          checkoutUrl = data?.url || data?.checkout_url || '';
+          if (!res.ok || !data?.ok || !checkoutUrl) {
+            throw new Error(data?.error || 'Could not create Stripe checkout session.');
           }
-          checkoutUrl = data.checkout_url;
         }
 
         window.location.href = checkoutUrl;
