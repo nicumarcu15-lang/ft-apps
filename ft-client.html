@@ -144,12 +144,30 @@
       </div>
 
       <div id="track-result" class="hidden bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2 text-xs">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <span id="track-res-ref" class="text-sm font-black text-navy-900">FT-00000</span>
-          <span id="track-res-status" class="text-[11px] font-bold px-2.5 py-1 rounded-full border bg-amber-100 text-amber-800 border-amber-200">Pending</span>
+          <div class="flex items-center gap-1.5">
+            <span id="track-payment-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full border">Unpaid</span>
+            <span id="track-res-status" class="text-[11px] font-bold px-2.5 py-1 rounded-full border bg-amber-100 text-amber-800 border-amber-200">Pending</span>
+          </div>
         </div>
         <div id="track-res-msg" class="text-[11px] font-semibold text-slate-600 pt-1"></div>
         <div id="track-res-details" class="space-y-1 pt-2 border-t border-slate-200 text-slate-700"></div>
+      </div>
+
+      <!-- Stripe Payment Box for Accepted Airport Pickups -->
+      <div id="stripe-payment-box" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-black uppercase tracking-wider text-navy-900">Card Payment Required</span>
+          <span id="stripe-pay-amount" class="text-sm font-black text-navy-900">£0</span>
+        </div>
+        <p id="stripe-pay-note" class="text-[11px] text-slate-700 leading-snug">
+          Your airport pickup has been accepted. Complete card payment via Stripe to confirm your driver.
+        </p>
+        <div id="stripe-pay-error" class="hidden text-[11px] font-semibold text-red-700"></div>
+        <button type="button" id="stripe-pay-btn" onclick="startStripeCheckout()" class="w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-extrabold text-sm shadow transition">
+          💳 Pay Now with Card (Stripe)
+        </button>
       </div>
 
       <a id="track-wa-link" href="#" target="_blank" rel="noopener" class="hidden w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm text-center">
@@ -271,6 +289,9 @@
       <button type="submit" id="submit-btn" class="w-full py-3.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-900 font-extrabold text-sm shadow-lg transition-all active:scale-95">
         Confirm Booking
       </button>
+      <p id="payment-policy-note" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-semibold text-center">
+        Airport pickups require card payment via Stripe after the operator accepts your request.
+      </p>
     </form>
   </main>
 
@@ -284,6 +305,7 @@
     let soundEnabled = true;
     let trackedRef = String(localStorage.getItem('ft_last_ref') || '').trim().toUpperCase();
     let lastKnownStatus = null;
+    let currentTrackedBooking = null;
     let trackTimer = null;
     let bannerTimer = null;
     let latestFcmToken = localStorage.getItem('ft_fcm_token') || null;
@@ -336,6 +358,13 @@
       return getTerminalsForFare(code, fare).length > 0;
     }
 
+    function isAirportPickupBooking(booking) {
+      if (!booking) return false;
+      const dir = booking.direction === 'to_folkestone' || String(booking.pickup_address || '').includes('[TO FOLKESTONE]');
+      if (!dir) return false;
+      return isAirportFare(booking.destination_code, { name: booking.destination_name });
+    }
+
     function getTunnelLabel(code, fare) {
       const upperCode = String(code || '').trim().toUpperCase();
       const name = String(fare?.name || code || '').toLowerCase();
@@ -382,6 +411,8 @@
       const timeHint = document.getElementById('time-hint');
       const flightLabel = document.getElementById('flight-label');
       const flightInput = document.getElementById('flight_number');
+      const submitBtn = document.getElementById('submit-btn');
+      const policyNote = document.getElementById('payment-policy-note');
 
       const code = document.getElementById('destination')?.value || '';
       const fare = faresMap[code];
@@ -404,6 +435,10 @@
           flightInput.required = airportSelected;
           flightInput.placeholder = airportSelected ? 'e.g. BA2740 (Required)' : 'Flight Number (Optional)';
         }
+        if (submitBtn && !submitBtn.disabled) {
+          submitBtn.textContent = airportSelected ? 'Request Pickup' : 'Confirm Booking';
+        }
+        policyNote?.classList.toggle('hidden', !airportSelected);
       } else {
         if (subtitle) subtitle.textContent = 'Choose destination, terminal (if airport), and time';
         if (destLabel) destLabel.textContent = 'Destination *';
@@ -419,6 +454,8 @@
           flightInput.required = false;
           flightInput.placeholder = 'Flight Number (Optional, e.g. BA2740)';
         }
+        if (submitBtn && !submitBtn.disabled) submitBtn.textContent = 'Confirm Booking';
+        policyNote?.classList.add('hidden');
       }
 
       updateTerminalOptions(code);
@@ -841,6 +878,8 @@
         customer_phone: document.getElementById('customer_phone').value.trim(),
         customer_email: document.getElementById('customer_email').value.trim(),
         direction: bookingDirection,
+        payment_required: Boolean(isToFolkestone && calc.airport),
+        payment_status: (isToFolkestone && calc.airport) ? 'unpaid' : 'not_required',
         meet_and_greet_fee: calc.meetAndGreet,
         pickup_address: isToFolkestone ? `[TO FOLKESTONE] ${rawAddress}` : rawAddress,
         pickup_city: rawCity,
@@ -888,7 +927,101 @@
         showError(err.message || 'Booking failed.');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Confirm Booking';
+        setDirection(bookingDirection);
+      }
+    }
+
+    function renderStripePaymentBox(booking) {
+      const box = document.getElementById('stripe-payment-box');
+      const amountEl = document.getElementById('stripe-pay-amount');
+      const noteEl = document.getElementById('stripe-pay-note');
+      const errEl = document.getElementById('stripe-pay-error');
+      const payBtn = document.getElementById('stripe-pay-btn');
+      if (!box || !booking) return;
+
+      errEl?.classList.add('hidden');
+
+      const requiresCard = isAirportPickupBooking(booking) || Boolean(booking.payment_required);
+      const status = String(booking.status || 'Pending');
+      const paymentStatus = String(booking.payment_status || 'unpaid').toLowerCase();
+      const isPaid = paymentStatus === 'paid' || status === 'Confirmed & Paid';
+
+      if (!requiresCard || status === 'Cancelled' || status === 'Completed') {
+        box.classList.add('hidden');
+        return;
+      }
+
+      if (isPaid) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      if (status !== 'Accepted') {
+        box.classList.remove('hidden');
+        if (amountEl) amountEl.textContent = formatGBP(booking.total_price);
+        if (noteEl) noteEl.textContent = 'Card payment via Stripe will unlock as soon as the operator accepts your airport pickup.';
+        if (payBtn) {
+          payBtn.disabled = true;
+          payBtn.textContent = '⏳ Waiting for Operator Acceptance';
+          payBtn.className = 'w-full py-3 rounded-xl bg-slate-300 text-slate-600 font-bold text-sm cursor-not-allowed';
+        }
+        return;
+      }
+
+      box.classList.remove('hidden');
+      if (amountEl) amountEl.textContent = formatGBP(booking.total_price);
+      if (noteEl) noteEl.textContent = 'Your airport pickup has been accepted. Complete card payment via Stripe to confirm your driver.';
+      if (payBtn) {
+        payBtn.disabled = false;
+        payBtn.textContent = `💳 Pay ${formatGBP(booking.total_price)} with Card (Stripe)`;
+        payBtn.className = 'w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-extrabold text-sm shadow transition';
+      }
+    }
+
+    async function startStripeCheckout() {
+      const booking = currentTrackedBooking;
+      const errEl = document.getElementById('stripe-pay-error');
+      const payBtn = document.getElementById('stripe-pay-btn');
+      if (!booking?.ref) return;
+
+      errEl?.classList.add('hidden');
+      if (payBtn) {
+        payBtn.disabled = true;
+        payBtn.textContent = 'Opening Stripe Checkout...';
+      }
+
+      try {
+        const returnUrl = `${window.location.origin}${window.location.pathname}?payment=success&ref=${encodeURIComponent(booking.ref)}`;
+        const cancelUrl = `${window.location.origin}${window.location.pathname}?payment=cancelled&ref=${encodeURIComponent(booking.ref)}`;
+
+        let checkoutUrl = booking.checkout_url || booking.stripe_checkout_url || '';
+
+        if (!checkoutUrl) {
+          const res = await fetch(`${API_BASE}/api/stripe/checkout`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              booking_ref: booking.ref,
+              customer_email: booking.customer_email || null,
+              amount_gbp: Number(booking.total_price || 0),
+              success_url: returnUrl,
+              cancel_url: cancelUrl
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data?.ok || !data?.checkout_url) {
+            throw new Error(data?.error || 'Stripe checkout is not yet enabled on ft-api.');
+          }
+          checkoutUrl = data.checkout_url;
+        }
+
+        window.location.href = checkoutUrl;
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || 'Could not start Stripe checkout.';
+          errEl.classList.remove('hidden');
+        }
+        renderStripePaymentBox(booking);
       }
     }
 
@@ -955,9 +1088,11 @@
             errBox.classList.remove('hidden');
           }
           resBox?.classList.add('hidden');
+          document.getElementById('stripe-payment-box')?.classList.add('hidden');
           return;
         }
 
+        currentTrackedBooking = booking;
         const currentStatus = String(booking.status || 'Pending');
         if (lastKnownStatus && lastKnownStatus !== currentStatus) {
           if (alertBox) {
@@ -972,11 +1107,29 @@
         lastKnownStatus = currentStatus;
 
         const statusEl = document.getElementById('track-res-status');
+        const payBadge = document.getElementById('track-payment-badge');
         document.getElementById('track-res-ref').textContent = booking.ref;
         if (statusEl) {
           statusEl.textContent = currentStatus;
           statusEl.className = STATUS_BADGE_CLASSES[currentStatus] || STATUS_BADGE_CLASSES.Pending;
         }
+
+        const isPaid = String(booking.payment_status || '').toLowerCase() === 'paid' || currentStatus === 'Confirmed & Paid';
+        const requiresCard = isAirportPickupBooking(booking) || Boolean(booking.payment_required);
+        if (payBadge) {
+          if (isPaid) {
+            payBadge.textContent = 'Paid';
+            payBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-800 border-emerald-200';
+            payBadge.classList.remove('hidden');
+          } else if (requiresCard) {
+            payBadge.textContent = 'Card Unpaid';
+            payBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-800 border-amber-200';
+            payBadge.classList.remove('hidden');
+          } else {
+            payBadge.classList.add('hidden');
+          }
+        }
+
         document.getElementById('track-res-msg').textContent = STATUS_MESSAGES[currentStatus] || '';
 
         const dirText = booking.direction === 'to_folkestone'
@@ -995,6 +1148,7 @@
           <div><strong>Total:</strong> ${formatGBP(booking.total_price)}</div>
         `;
         resBox?.classList.remove('hidden');
+        renderStripePaymentBox(booking);
       } catch (err) {
         if (manual && errBox) {
           errBox.textContent = 'Could not check booking status.';
@@ -1026,6 +1180,21 @@
       appPlugin?.addListener?.('appStateChange', ({ isActive }) => {
         if (isActive) syncTrackedStatusNow();
       });
+
+      const params = new URLSearchParams(window.location.search);
+      const urlRef = String(params.get('ref') || '').trim().toUpperCase();
+      const paymentState = params.get('payment');
+
+      if (urlRef) {
+        trackedRef = urlRef;
+        localStorage.setItem('ft_last_ref', urlRef);
+      }
+
+      if (paymentState === 'success' && urlRef) {
+        showGlobalStatusBanner(urlRef, 'Payment received — confirming booking');
+      } else if (paymentState === 'cancelled' && urlRef) {
+        showGlobalStatusBanner(urlRef, 'Payment cancelled — still unpaid');
+      }
 
       if (trackedRef) {
         openTrackView(trackedRef);
