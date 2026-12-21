@@ -1,4 +1,3 @@
-HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -110,10 +109,13 @@ HTML
       return AIRPORT_CODES.has(code) || /airport/i.test(name) || Boolean(job.payment_required);
     }
 
-    function getPaymentBadge(job) {
+    function isJobPaid(job) {
       const payStatus = String(job?.payment_status || '').toLowerCase();
-      const isPaid = payStatus === 'paid' || job?.status === 'Confirmed & Paid';
-      if (isPaid) {
+      return payStatus === 'paid' || job?.status === 'Confirmed & Paid';
+    }
+
+    function getPaymentBadge(job) {
+      if (isJobPaid(job)) {
         return '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">💳 PAID</span>';
       }
       if (isAirportPickupJob(job)) {
@@ -460,7 +462,7 @@ HTML
       const smsUrl = buildSmsUrl(job);
       const flightTrackUrl = buildFlightTrackUrl(job);
       const isAirportPickup = isAirportPickupJob(job);
-      const isPaid = String(job.payment_status || '').toLowerCase() === 'paid' || status === 'Confirmed & Paid';
+      const isPaid = isJobPaid(job);
       const payReminderUrl = buildPaymentReminderWhatsAppUrl(job);
 
       ws.innerHTML = `
@@ -603,6 +605,13 @@ HTML
     async function updateBookingStatus(ref, status) {
       const booking = allBookings.find((b) => b.ref === ref);
       if (!booking || FINAL_STATUSES.has(booking.status) || booking.status === status || updatingRefs.has(ref)) return;
+
+      if (status === 'Driver Arrived' && isAirportPickupJob(booking) && !isJobPaid(booking)) {
+        const ok = confirm(
+          `⚠️ ${ref} is an airport pickup (${formatGBP(booking.total_price)}) and is still UNPAID on card.\n\nContinue to Driver Arrived anyway?`
+        );
+        if (!ok) return;
+      }
 
       updatingRefs.add(ref);
       render();
