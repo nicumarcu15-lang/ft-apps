@@ -88,15 +88,39 @@
       'Driver Arrived': 'bg-purple-500/20 text-purple-300 border-purple-400/40',
       'Passenger on Board': 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40',
       'Completed': 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+      'Confirmed & Paid': 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
       'Cancelled': 'bg-rose-500/20 text-rose-300 border-rose-400/40'
     };
 
     const NEXT_STEP = {
       'Pending': { nextStatus: 'Accepted', label: '✓ ACCEPT JOB', cls: 'bg-blue-600 hover:bg-blue-500 text-white' },
       'Accepted': { nextStatus: 'Driver Arrived', label: '📍 ARRIVED AT PICKUP', cls: 'bg-purple-600 hover:bg-purple-500 text-white' },
+      'Confirmed & Paid': { nextStatus: 'Driver Arrived', label: '📍 ARRIVED AT PICKUP', cls: 'bg-purple-600 hover:bg-purple-500 text-white' },
       'Driver Arrived': { nextStatus: 'Passenger on Board', label: '🚖 PASSENGER ON BOARD (POB)', cls: 'bg-indigo-600 hover:bg-indigo-500 text-white' },
       'Passenger on Board': { nextStatus: 'Completed', label: '✓ COMPLETE & CLEAR', cls: 'bg-emerald-500 hover:bg-emerald-400 text-navy-950' }
     };
+
+    function isAirportPickupJob(job) {
+      if (!job) return false;
+      const isToFolkestone = job.direction === 'to_folkestone' || String(job.pickup_address || '').includes('[TO FOLKESTONE]');
+      if (!isToFolkestone) return false;
+      const code = String(job.destination_code || '').trim().toUpperCase();
+      const name = String(job.destination_name || '').trim();
+      return AIRPORT_CODES.has(code) || /airport/i.test(name) || Boolean(job.payment_required);
+    }
+
+    function getPaymentBadge(job) {
+      const payStatus = String(job?.payment_status || '').toLowerCase();
+      const isPaid = payStatus === 'paid' || job?.status === 'Confirmed & Paid';
+      if (isPaid) {
+        return '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">💳 PAID</span>';
+      }
+      if (isAirportPickupJob(job)) {
+        const label = job?.status === 'Pending' ? '💳 PAY AFTER ACCEPT' : '⚠️ CARD UNPAID';
+        return '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40">' + label + '</span>';
+      }
+      return '';
+    }
 
     function normalizeUkPhone(rawPhone) {
       const cleaned = String(rawPhone || '').replace(/[^\d+]/g, '');
@@ -124,6 +148,15 @@
       const waDigits = phone.replace(/^\+/, '');
       if (!waDigits) return '';
       const body = getArrivedMessage(booking);
+      return `https://wa.me/${waDigits}?text=${encodeURIComponent(body)}`;
+    }
+
+    function buildPaymentReminderWhatsAppUrl(booking) {
+      const phone = normalizeUkPhone(booking?.customer_phone);
+      const waDigits = phone.replace(/^\+/, '');
+      if (!waDigits) return '';
+      const payLink = booking?.checkout_url || booking?.stripe_checkout_url || 'https://nicumarcu15-lang.github.io/ft-apps/ft-client.html';
+      const body = `Hi ${booking?.customer_name || ''}, your Folkestone Transfers airport pickup (${booking?.ref}) has been accepted. Please complete card payment (${formatGBP(booking?.total_price)}): ${payLink}`.trim();
       return `https://wa.me/${waDigits}?text=${encodeURIComponent(body)}`;
     }
 
@@ -388,9 +421,10 @@
         ws.innerHTML = activeJobs.map((b) => `
           <button type="button" onclick="selectJob('${b.ref}')" class="w-full text-left bg-navy-900 hover:bg-navy-800 border border-white/10 rounded-2xl p-4 transition">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-sm font-black text-white">${b.ref}</span>
                 <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gold-400/20 text-gold-300">${urgencyLabel(b.pickup_datetime)}</span>
+                ${getPaymentBadge(b)}
               </div>
               <span class="text-sm font-black text-gold-400">${formatGBP(b.total_price)}</span>
             </div>
@@ -422,15 +456,19 @@
       const waUrl = buildWhatsAppUrl(job);
       const smsUrl = buildSmsUrl(job);
       const flightTrackUrl = buildFlightTrackUrl(job);
+      const isAirportPickup = isAirportPickupJob(job);
+      const isPaid = String(job.payment_status || '').toLowerCase() === 'paid' || status === 'Confirmed & Paid';
+      const payReminderUrl = buildPaymentReminderWhatsAppUrl(job);
 
       ws.innerHTML = `
         <section class="bg-navy-900 border border-white/10 rounded-3xl overflow-hidden shadow-xl flex-1 flex flex-col">
           <!-- Job Header Strip -->
           <div class="p-4 bg-navy-800/80 border-b border-white/10 flex items-start justify-between gap-2">
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-lg font-black text-white">${job.ref}</span>
                 <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gold-400/20 text-gold-300">${urgencyLabel(job.pickup_datetime)}</span>
+                ${getPaymentBadge(job)}
               </div>
               <div class="text-xs text-slate-300 mt-0.5">${formatDateTime(job.pickup_datetime)}</div>
             </div>
@@ -467,6 +505,15 @@
             </div>
           ` : `
             <div class="p-4 flex-1 space-y-3 text-sm">
+              ${isAirportPickup && !isPaid && status === 'Accepted' ? `
+                <div class="rounded-2xl border border-amber-400/50 bg-amber-400/15 p-3 flex items-center justify-between gap-2">
+                  <div class="text-xs text-amber-200 font-semibold">
+                    Airport pickup accepted — waiting for client Stripe card payment before dispatch.
+                  </div>
+                  ${payReminderUrl ? `<a href="${payReminderUrl}" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-amber-400 text-navy-950 text-[11px] font-black whitespace-nowrap">💳 Pay Link</a>` : ''}
+                </div>
+              ` : ''}
+
               <div class="bg-navy-950/70 border border-white/10 rounded-2xl p-3.5 space-y-2">
                 <div class="text-[10px] uppercase tracking-wider text-gold-400 font-extrabold">Pickup Address</div>
                 <div class="font-bold text-white">${buildPickupQuery(job)}</div>
