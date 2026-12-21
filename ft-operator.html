@@ -1,3 +1,4 @@
+HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -155,7 +156,7 @@
       const phone = normalizeUkPhone(booking?.customer_phone);
       const waDigits = phone.replace(/^\+/, '');
       if (!waDigits) return '';
-      const payLink = booking?.checkout_url || booking?.stripe_checkout_url || 'https://nicumarcu15-lang.github.io/ft-apps/ft-client.html';
+      const payLink = booking?.checkout_url || booking?.stripe_checkout_url || `https://nicumarcu15-lang.github.io/ft-apps/ft-client.html?ref=${encodeURIComponent(booking?.ref || '')}`;
       const body = `Hi ${booking?.customer_name || ''}, your Folkestone Transfers airport pickup (${booking?.ref}) has been accepted. Please complete card payment (${formatGBP(booking?.total_price)}): ${payLink}`.trim();
       return `https://wa.me/${waDigits}?text=${encodeURIComponent(body)}`;
     }
@@ -256,7 +257,9 @@
       return [dest, term, 'UK'].filter(Boolean).join(' ');
     }
 
-    function openExternalMaps(b, mode) {
+    function openExternalMapsByRef(ref, mode) {
+      const b = allBookings.find((item) => item.ref === ref);
+      if (!b) return;
       const q = mode === 'destination' ? buildDestinationQuery(b) : buildPickupQuery(b);
       if (!q) return;
       const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}&travelmode=driving`;
@@ -495,7 +498,7 @@
                   <span class="text-gold-400 font-bold">${navMode === 'destination' ? 'TO:' : 'PICKUP:'}</span>
                   <span class="text-slate-200 ml-1">${navQuery}</span>
                 </div>
-                <button type="button" onclick='openExternalMaps(${JSON.stringify(job)}, "${navMode}")' class="px-3 py-1.5 rounded-lg bg-gold-500 text-navy-950 text-[11px] font-black whitespace-nowrap">
+                <button type="button" onclick="openExternalMapsByRef('${job.ref}', '${navMode}')" class="px-3 py-1.5 rounded-lg bg-gold-500 text-navy-950 text-[11px] font-black whitespace-nowrap">
                   ↗ Voice Maps
                 </button>
               </div>
