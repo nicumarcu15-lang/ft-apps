@@ -407,22 +407,62 @@
       return 'Dartford Crossing';
     }
 
-    function isCongestionActive(dateStr, timeStr) {
-      if (!dateStr || !timeStr) return false;
+    // Estimare minute până la tunel / pod (Dartford sau Silvertown)
+    function getMinutesToTunnel(code, direction) {
+      const upper = String(code || '').trim().toUpperCase();
+      if (direction === 'from_folkestone') {
+        if (upper.includes('LCY') || upper.includes('LONDONCITY')) return 75;
+        return 45;
+      }
+      if (upper.includes('LTN') || upper.includes('LUTON')) return 60;
+      if (upper.includes('STN') || upper.includes('STANSTED')) return 45;
+      if (upper.includes('LCY') || upper.includes('LONDONCITY')) return 35;
+      if (upper.includes('LON_N')) return 45;
+      if (upper.includes('LON_C')) return 40;
+      if (upper.includes('LON_E')) return 25;
+      return 45;
+    }
+
+    // Estimare minute până la intrarea în Congestion Charge Zone (LON_C)
+    function getMinutesToCongestionZone(code, direction) {
+      const upper = String(code || '').trim().toUpperCase();
+      if (direction === 'from_folkestone') {
+        return upper === 'LON_C' ? 95 : 0;
+      }
+      return upper === 'LON_C' ? 15 : 0;
+    }
+
+    function getEstimatedUkTimeParts(dateStr, timeStr, offsetMinutes = 0) {
+      if (!dateStr || !timeStr) return null;
       const d = new Date(`${dateStr}T${timeStr}`);
-      if (Number.isNaN(d.getTime())) return false;
+      if (Number.isNaN(d.getTime())) return null;
+      const adjusted = new Date(d.getTime() + Number(offsetMinutes || 0) * 60 * 1000);
       const parts = new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Europe/London',
         weekday: 'short',
         hour: '2-digit',
         hour12: false
-      }).formatToParts(d);
+      }).formatToParts(adjusted);
       const weekday = parts.find((p) => p.type === 'weekday')?.value;
       const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? -1);
-      if (weekday === 'Sat' || weekday === 'Sun') {
-        return hour >= 12 && hour < 18;
+      return { weekday, hour };
+    }
+
+    // Regula unificată pentru tuneluri (Dartford Crossing & Silvertown Tunnel): 06:00–22:00 ora UK pe ora estimată de trecere
+    function isTunnelActive(dateStr, timeStr, code, direction) {
+      const parts = getEstimatedUkTimeParts(dateStr, timeStr, getMinutesToTunnel(code, direction));
+      if (!parts) return true;
+      return parts.hour >= 6 && parts.hour < 22;
+    }
+
+    // Regula unificată pentru Congestion Charge: Mon–Fri 07:00–18:00, Sat–Sun 12:00–18:00 ora UK pe ora estimată de intrare
+    function isCongestionActive(dateStr, timeStr, code = 'LON_C', direction = 'from_folkestone') {
+      const parts = getEstimatedUkTimeParts(dateStr, timeStr, getMinutesToCongestionZone(code, direction));
+      if (!parts) return false;
+      if (parts.weekday === 'Sat' || parts.weekday === 'Sun') {
+        return parts.hour >= 12 && parts.hour < 18;
       }
-      return hour >= 7 && hour < 18;
+      return parts.hour >= 7 && parts.hour < 18;
     }
 
     function calculateBreakdown(code, fare, direction) {
@@ -431,14 +471,19 @@
       const base = Number(fare.estate_fare || 0);
       const airport = isAirportFare(code, fare);
       const dropoff = (direction === 'to_folkestone' && airport) ? 0 : Number(fare.dropoff_fee || 0);
-      const tunnel = Math.max(
+      const dateVal = document.getElementById('pickup_date')?.value || '';
+      const timeVal = document.getElementById('pickup_time')?.value || '';
+
+      const rawTunnel = Math.max(
         Number(fare.dartford_fee || 0),
         LONDON_ZONES_WITH_DARTFORD.has(upperCode) ? DARTFORD_FEE_GBP : 0
       );
-      const dateVal = document.getElementById('pickup_date')?.value || '';
-      const timeVal = document.getElementById('pickup_time')?.value || '';
+      const tunnel = (rawTunnel > 0 && isTunnelActive(dateVal, timeVal, code, direction))
+        ? rawTunnel
+        : 0;
+
       const congestion =
-        LONDON_CONGESTION_ZONES.has(upperCode) && isCongestionActive(dateVal, timeVal)
+        LONDON_CONGESTION_ZONES.has(upperCode) && isCongestionActive(dateVal, timeVal, code, direction)
           ? CONGESTION_CHARGE_GBP
           : 0;
       const meetAndGreet = (direction === 'to_folkestone' && airport) ? MEET_AND_GREET_FEE : 0;
@@ -569,8 +614,8 @@
         const calc = calculateBreakdown(fare.code, fare, 'from_folkestone');
         const notes = [];
         if (calc.dropoff > 0) notes.push(`Drop-off ${formatGBP(calc.dropoff)}`);
-        if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)}`);
-        if (String(fare.code || '').toUpperCase() === 'LON_C') notes.push('Congestion £18 (Mon–Fri 07–18, Sat–Sun 12–18 UK)');
+        if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)} (06–22 UK est.)`);
+        if (String(fare.code || '').toUpperCase() === 'LON_C') notes.push('Congestion £18 (Mon–Fri 07–18, Sat–Sun 12–18 UK est.)');
         if (calc.airport) notes.push(`${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on pickup`);
         return `
           <div class="py-3 flex items-center justify-between gap-2">
@@ -849,8 +894,8 @@
       if (feesListEl) {
         const rows = [`<div class="flex justify-between"><span>Base fare</span><span class="font-bold">${formatGBP(calc.base)}</span></div>`];
         if (calc.dropoff > 0) rows.push(`<div class="flex justify-between"><span>Airport drop-off fee</span><span class="font-bold">${formatGBP(calc.dropoff)}</span></div>`);
-        if (calc.tunnel > 0) rows.push(`<div class="flex justify-between"><span>${calc.tunnelLabel}</span><span class="font-bold">${formatGBP(calc.tunnel)}</span></div>`);
-        if (calc.congestion > 0) rows.push(`<div class="flex justify-between text-amber-300"><span>Congestion Charge (UK peak)</span><span class="font-bold">${formatGBP(calc.congestion)}</span></div>`);
+        if (calc.tunnel > 0) rows.push(`<div class="flex justify-between"><span>${calc.tunnelLabel} (est. UK)</span><span class="font-bold">${formatGBP(calc.tunnel)}</span></div>`);
+        if (calc.congestion > 0) rows.push(`<div class="flex justify-between text-amber-300"><span>Congestion Charge (est. UK)</span><span class="font-bold">${formatGBP(calc.congestion)}</span></div>`);
         if (calc.meetAndGreet > 0) rows.push(`<div class="flex justify-between text-gold-400"><span>Meet &amp; Greet (airport pickup)</span><span class="font-bold">${formatGBP(calc.meetAndGreet)}</span></div>`);
         feesListEl.innerHTML = rows.join('');
         feesListEl.classList.remove('hidden');
