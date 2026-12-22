@@ -1,4 +1,3 @@
-HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -114,7 +113,7 @@ HTML
     <section id="fares-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Fixed Fares</h2>
-        <p class="text-xs text-slate-500">Airports, London zones, hospitals, and Ashford International (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet instead of drop-off.</p>
+        <p class="text-xs text-slate-500">Airports, London zones, and hospitals (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet instead of drop-off.</p>
       </div>
       <div id="fares-list-view" class="divide-y divide-slate-100 text-xs">
         <div class="py-4 text-center text-slate-400">Loading fares...</div>
@@ -184,7 +183,7 @@ HTML
     <form id="booking-form" class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Book Your Transfer</h2>
-        <p id="form-subtitle" class="text-xs text-slate-500">Airports, London zones, hospitals &amp; Ashford International</p>
+        <p id="form-subtitle" class="text-xs text-slate-500">Airports, London zones &amp; hospitals</p>
       </div>
 
       <!-- Direction Switch Button -->
@@ -300,23 +299,21 @@ HTML
     const API_BASE = 'https://ft-api.nicumarcu15.workers.dev';
     const WHATSAPP_NUMBER = '447386966115';
     const MEET_AND_GREET_FEE = 14;
-    const DARTFORD_FEE_GBP = 2.5;
-    const CONGESTION_CHARGE_GBP = 15;
+    const DARTFORD_FEE_GBP = 7;
+    const CONGESTION_CHARGE_GBP = 18;
     const MIN_ADVANCE_MS = 12 * 60 * 60 * 1000;
     const LONDON_ZONES_WITH_DARTFORD = new Set(['LON_C', 'LON_N', 'LON_E']);
     const LONDON_CONGESTION_ZONES = new Set(['LON_C']);
 
-    // Lista de siguranță afișată mereu în ordinea: Aeroporturi -> London Zones -> Spitale & Ashford International
     const FALLBACK_FARES = [
       { code: 'LON_S', category: 'london', name: 'London South', estate_fare: 100, dropoff_fee: 0, dartford_fee: 0 },
-      { code: 'LON_E', category: 'london', name: 'London East', estate_fare: 115, dropoff_fee: 0, dartford_fee: 2.5 },
+      { code: 'LON_E', category: 'london', name: 'London East', estate_fare: 115, dropoff_fee: 0, dartford_fee: 7 },
       { code: 'LON_W', category: 'london', name: 'London West', estate_fare: 120, dropoff_fee: 0, dartford_fee: 0 },
-      { code: 'LON_N', category: 'london', name: 'London North', estate_fare: 130, dropoff_fee: 0, dartford_fee: 2.5 },
-      { code: 'LON_C', category: 'london', name: 'London Central', estate_fare: 135, dropoff_fee: 0, dartford_fee: 2.5 },
+      { code: 'LON_N', category: 'london', name: 'London North', estate_fare: 130, dropoff_fee: 0, dartford_fee: 7 },
+      { code: 'LON_C', category: 'london', name: 'London Central', estate_fare: 135, dropoff_fee: 0, dartford_fee: 7 },
       { code: 'WHH', category: 'hospital', name: 'William Harvey Hospital (Ashford)', estate_fare: 26, dropoff_fee: 0, dartford_fee: 0 },
       { code: 'BHD', category: 'hospital', name: 'Buckland Hospital (Dover)', estate_fare: 18, dropoff_fee: 0, dartford_fee: 0 },
-      { code: 'KCH', category: 'hospital', name: 'Kent and Canterbury Hospital', estate_fare: 30, dropoff_fee: 0, dartford_fee: 0 },
-      { code: 'ASH_INT', category: 'hospital', name: 'Ashford International', estate_fare: 30, dropoff_fee: 0, dartford_fee: 0 }
+      { code: 'KCH', category: 'hospital', name: 'Kent and Canterbury Hospital', estate_fare: 30, dropoff_fee: 0, dartford_fee: 0 }
     ];
 
     let faresMap = {};
@@ -366,23 +363,15 @@ HTML
       const cat = String(fare?.category || '').trim().toLowerCase();
       const name = String(fare?.name || '').toLowerCase();
 
-      // 1. Aeroporturile primele
       if (
         cat === 'airport' ||
         ['LHR', 'LGW', 'STN', 'LTN', 'LCY', 'HEATHROW', 'GATWICK', 'STANSTED', 'LUTON', 'LONDONCITY'].includes(code) ||
         /heathrow|gatwick|stansted|luton|london city|airport/.test(name)
       ) return 1;
 
-      // 2. London zones al doilea
       if (cat === 'london' || code.startsWith('LON_') || name.startsWith('london ')) return 2;
-
-      // 3. Spitalele al treilea
       if (cat === 'hospital' || ['WHH', 'BHD', 'KCH'].includes(code) || name.includes('hospital')) return 3;
-
-      // 4. Ashford International la sfârșit
-      if (code === 'ASH_INT' || name.includes('ashford international')) return 4;
-
-      return 5;
+      return 4;
     }
 
     function getTerminalsForFare(code, fare) {
@@ -430,7 +419,9 @@ HTML
       }).formatToParts(d);
       const weekday = parts.find((p) => p.type === 'weekday')?.value;
       const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? -1);
-      if (weekday === 'Sat' || weekday === 'Sun') return false;
+      if (weekday === 'Sat' || weekday === 'Sun') {
+        return hour >= 12 && hour < 18;
+      }
       return hour >= 7 && hour < 18;
     }
 
@@ -489,7 +480,7 @@ HTML
       const airportSelected = isAirportFare(code, fare);
 
       if (bookingDirection === 'to_folkestone') {
-        if (subtitle) subtitle.textContent = 'Pickup from airport, London zone, hospital or Ashford to Folkestone';
+        if (subtitle) subtitle.textContent = 'Pickup from airport, London zone, or hospital to Folkestone';
         if (destLabel) destLabel.textContent = 'Pickup Location / Destination *';
         if (terminalLabel) terminalLabel.textContent = 'Arrival Terminal *';
         if (addrLabel) addrLabel.textContent = 'Drop-off Street Address (Folkestone / Area) *';
@@ -510,7 +501,7 @@ HTML
         }
         policyNote?.classList.toggle('hidden', !airportSelected);
       } else {
-        if (subtitle) subtitle.textContent = 'Airports, London zones, hospitals & Ashford International';
+        if (subtitle) subtitle.textContent = 'Airports, London zones & hospitals';
         if (destLabel) destLabel.textContent = 'Destination *';
         if (terminalLabel) terminalLabel.textContent = 'Airport Terminal *';
         if (addrLabel) addrLabel.textContent = 'Pickup Street Address *';
@@ -579,7 +570,7 @@ HTML
         const notes = [];
         if (calc.dropoff > 0) notes.push(`Drop-off ${formatGBP(calc.dropoff)}`);
         if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)}`);
-        if (String(fare.code || '').toUpperCase() === 'LON_C') notes.push('Congestion £15 (Mon–Fri 07–18 UK)');
+        if (String(fare.code || '').toUpperCase() === 'LON_C') notes.push('Congestion £18 (Mon–Fri 07–18, Sat–Sun 12–18 UK)');
         if (calc.airport) notes.push(`${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on pickup`);
         return `
           <div class="py-3 flex items-center justify-between gap-2">
@@ -870,20 +861,17 @@ HTML
       faresMap = {};
       const byCode = new Map();
 
-      // 1. Păstrează tot ce vine din API
       for (const f of rawList) {
         const code = String(f?.code || '').trim();
-        if (!code) continue;
+        if (!code || code.toUpperCase() === 'ASH_INT') continue;
         byCode.set(code.toUpperCase(), f);
       }
 
-      // 2. Completează ce lipsește din FALLBACK_FARES ca să nu lipsească Londra, Spitalele sau Ashford
       for (const f of FALLBACK_FARES) {
         const key = String(f.code).toUpperCase();
         if (!byCode.has(key)) byCode.set(key, f);
       }
 
-      // 3. Sortează: 1=Aeroporturi, 2=London Zones, 3=Spitale, 4=Ashford International
       orderedFares = Array.from(byCode.values()).sort((a, b) => {
         const ra = getSortRank(a);
         const rb = getSortRank(b);
