@@ -36,25 +36,24 @@ jobs:
           npx cap add android
           echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           npx cap sync android
-          node -e '
-            const fs = require("fs");
-            const p = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(p, "utf8");
-            const filter = `
-        <intent-filter>
-          <action android:name="android.intent.action.VIEW" />
-          <category android:name="android.intent.category.DEFAULT" />
-          <category android:name="android.intent.category.BROWSABLE" />
-          <data android:scheme="folkestonetransfers" android:host="track" />
-        </intent-filter>`;
-            if (!xml.includes("folkestonetransfers")) {
-              xml = xml.replace(
-                /(<activity[^>]*android:name="[^"]*MainActivity"[^>]*>)/,
-                `$1${filter}`
-              );
-              fs.writeFileSync(p, xml, "utf8");
-            }
-          '
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          xml = p.read_text(encoding="utf-8")
+          intent = """
+            <intent-filter>
+              <action android:name="android.intent.action.VIEW" />
+              <category android:name="android.intent.category.DEFAULT" />
+              <category android:name="android.intent.category.BROWSABLE" />
+              <data android:scheme="folkestonetransfers" android:host="track" />
+            </intent-filter>"""
+          if "folkestonetransfers" not in xml and "<activity" in xml:
+              idx = xml.find("<activity")
+              end_tag = xml.find(">", idx)
+              if idx != -1 and end_tag != -1:
+                  xml = xml[:end_tag + 1] + intent + xml[end_tag + 1:]
+                  p.write_text(xml, encoding="utf-8")
+          PY
           cd android && chmod +x gradlew && ./gradlew assembleDebug
 
       - name: Upload FT-Client.apk
