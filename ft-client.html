@@ -1,3 +1,4 @@
+HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -113,7 +114,7 @@
     <section id="fares-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Fixed Fares</h2>
-        <p class="text-xs text-slate-500">Airports, London zones, and hospitals (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet instead of drop-off.</p>
+        <p class="text-xs text-slate-500">Airports, London zones, hospitals, and Ashford International (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet instead of drop-off.</p>
       </div>
       <div id="fares-list-view" class="divide-y divide-slate-100 text-xs">
         <div class="py-4 text-center text-slate-400">Loading fares...</div>
@@ -183,7 +184,7 @@
     <form id="booking-form" class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Book Your Transfer</h2>
-        <p id="form-subtitle" class="text-xs text-slate-500">Airports, London zones, and hospitals</p>
+        <p id="form-subtitle" class="text-xs text-slate-500">Airports, London zones, hospitals &amp; Ashford International</p>
       </div>
 
       <!-- Direction Switch Button -->
@@ -304,14 +305,23 @@
     const MIN_ADVANCE_MS = 12 * 60 * 60 * 1000;
     const LONDON_ZONES_WITH_DARTFORD = new Set(['LON_C', 'LON_N', 'LON_E']);
     const LONDON_CONGESTION_ZONES = new Set(['LON_C']);
-    const CATEGORY_LABELS = {
-      airport: 'Airports',
-      london: 'London Zones',
-      hospital: 'Hospitals'
-    };
+
+    // Lista de siguranță afișată mereu în ordinea: Aeroporturi -> London Zones -> Spitale & Ashford International
+    const FALLBACK_FARES = [
+      { code: 'LON_S', category: 'london', name: 'London South', estate_fare: 100, dropoff_fee: 0, dartford_fee: 0 },
+      { code: 'LON_E', category: 'london', name: 'London East', estate_fare: 115, dropoff_fee: 0, dartford_fee: 2.5 },
+      { code: 'LON_W', category: 'london', name: 'London West', estate_fare: 120, dropoff_fee: 0, dartford_fee: 0 },
+      { code: 'LON_N', category: 'london', name: 'London North', estate_fare: 130, dropoff_fee: 0, dartford_fee: 2.5 },
+      { code: 'LON_C', category: 'london', name: 'London Central', estate_fare: 135, dropoff_fee: 0, dartford_fee: 2.5 },
+      { code: 'WHH', category: 'hospital', name: 'William Harvey Hospital (Ashford)', estate_fare: 26, dropoff_fee: 0, dartford_fee: 0 },
+      { code: 'BHD', category: 'hospital', name: 'Buckland Hospital (Dover)', estate_fare: 18, dropoff_fee: 0, dartford_fee: 0 },
+      { code: 'KCH', category: 'hospital', name: 'Kent and Canterbury Hospital', estate_fare: 30, dropoff_fee: 0, dartford_fee: 0 },
+      { code: 'ASH_INT', category: 'hospital', name: 'Ashford International', estate_fare: 30, dropoff_fee: 0, dartford_fee: 0 }
+    ];
 
     let faresMap = {};
-    let bookingDirection = 'from_folkestone'; // 'from_folkestone' | 'to_folkestone'
+    let orderedFares = [];
+    let bookingDirection = 'from_folkestone';
     let soundEnabled = true;
     let trackedRef = String(localStorage.getItem('ft_last_ref') || '').trim().toUpperCase();
     let lastKnownStatus = null;
@@ -351,13 +361,28 @@
       return Number.isInteger(n) ? `£${n}` : `£${n.toFixed(2)}`;
     }
 
-    function normalizeCategory(fare) {
-      const cat = String(fare?.category || '').trim().toLowerCase();
-      if (cat === 'airport' || cat === 'london' || cat === 'hospital') return cat;
+    function getSortRank(fare) {
       const code = String(fare?.code || '').trim().toUpperCase();
-      if (code.startsWith('LON_')) return 'london';
-      if (['WHH', 'BHD', 'KCH'].includes(code)) return 'hospital';
-      return 'airport';
+      const cat = String(fare?.category || '').trim().toLowerCase();
+      const name = String(fare?.name || '').toLowerCase();
+
+      // 1. Aeroporturile primele
+      if (
+        cat === 'airport' ||
+        ['LHR', 'LGW', 'STN', 'LTN', 'LCY', 'HEATHROW', 'GATWICK', 'STANSTED', 'LUTON', 'LONDONCITY'].includes(code) ||
+        /heathrow|gatwick|stansted|luton|london city|airport/.test(name)
+      ) return 1;
+
+      // 2. London zones al doilea
+      if (cat === 'london' || code.startsWith('LON_') || name.startsWith('london ')) return 2;
+
+      // 3. Spitalele al treilea
+      if (cat === 'hospital' || ['WHH', 'BHD', 'KCH'].includes(code) || name.includes('hospital')) return 3;
+
+      // 4. Ashford International la sfârșit
+      if (code === 'ASH_INT' || name.includes('ashford international')) return 4;
+
+      return 5;
     }
 
     function getTerminalsForFare(code, fare) {
@@ -374,7 +399,7 @@
     }
 
     function isAirportFare(code, fare) {
-      return normalizeCategory(fare) === 'airport' || getTerminalsForFare(code, fare).length > 0;
+      return getTerminalsForFare(code, fare).length > 0;
     }
 
     function isAirportPickupBooking(booking) {
@@ -413,8 +438,7 @@
       if (!fare) return null;
       const upperCode = String(code || fare.code || '').trim().toUpperCase();
       const base = Number(fare.estate_fare || 0);
-      const category = normalizeCategory(fare);
-      const airport = category === 'airport' && getTerminalsForFare(code, fare).length > 0;
+      const airport = isAirportFare(code, fare);
       const dropoff = (direction === 'to_folkestone' && airport) ? 0 : Number(fare.dropoff_fee || 0);
       const tunnel = Math.max(
         Number(fare.dartford_fee || 0),
@@ -428,17 +452,7 @@
           : 0;
       const meetAndGreet = (direction === 'to_folkestone' && airport) ? MEET_AND_GREET_FEE : 0;
       const total = Number((base + dropoff + tunnel + congestion + meetAndGreet).toFixed(2));
-      return {
-        base,
-        dropoff,
-        tunnel,
-        congestion,
-        meetAndGreet,
-        total,
-        airport,
-        category,
-        tunnelLabel: getTunnelLabel(code, fare)
-      };
+      return { base, dropoff, tunnel, congestion, meetAndGreet, total, airport, tunnelLabel: getTunnelLabel(code, fare) };
     }
 
     function setDirection(dir) {
@@ -475,7 +489,7 @@
       const airportSelected = isAirportFare(code, fare);
 
       if (bookingDirection === 'to_folkestone') {
-        if (subtitle) subtitle.textContent = 'Pickup from airport, London zone, or hospital to Folkestone';
+        if (subtitle) subtitle.textContent = 'Pickup from airport, London zone, hospital or Ashford to Folkestone';
         if (destLabel) destLabel.textContent = 'Pickup Location / Destination *';
         if (terminalLabel) terminalLabel.textContent = 'Arrival Terminal *';
         if (addrLabel) addrLabel.textContent = 'Drop-off Street Address (Folkestone / Area) *';
@@ -496,7 +510,7 @@
         }
         policyNote?.classList.toggle('hidden', !airportSelected);
       } else {
-        if (subtitle) subtitle.textContent = 'Airports, London zones, and hospitals';
+        if (subtitle) subtitle.textContent = 'Airports, London zones, hospitals & Ashford International';
         if (destLabel) destLabel.textContent = 'Destination *';
         if (terminalLabel) terminalLabel.textContent = 'Airport Terminal *';
         if (addrLabel) addrLabel.textContent = 'Pickup Street Address *';
@@ -555,41 +569,28 @@
     function renderFaresList() {
       const el = document.getElementById('fares-list-view');
       if (!el) return;
-      const list = Object.values(faresMap);
-      if (!list.length) {
+      if (!orderedFares.length) {
         el.innerHTML = '<div class="py-4 text-center text-slate-400">Fares not loaded yet.</div>';
         return;
       }
 
-      const order = ['airport', 'london', 'hospital'];
-      const grouped = order
-        .map((cat) => ({ cat, items: list.filter((f) => normalizeCategory(f) === cat) }))
-        .filter((g) => g.items.length > 0);
-
-      el.innerHTML = grouped.map((group) => `
-        <div class="py-2 first:pt-0">
-          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">${CATEGORY_LABELS[group.cat] || group.cat}</div>
-          <div class="divide-y divide-slate-100">
-            ${group.items.map((fare) => {
-              const calc = calculateBreakdown(fare.code, fare, 'from_folkestone');
-              const notes = [];
-              if (calc.dropoff > 0) notes.push(`Drop-off ${formatGBP(calc.dropoff)}`);
-              if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)}`);
-              if (String(fare.code || '').toUpperCase() === 'LON_C') notes.push('Congestion £15 (Mon–Fri 07–18 UK)');
-              if (calc.airport) notes.push(`${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on pickup`);
-              return `
-                <div class="py-2.5 flex items-center justify-between gap-2">
-                  <div>
-                    <div class="font-bold text-navy-900">${fare.name}</div>
-                    <div class="text-[11px] text-slate-500">${notes.length ? notes.join(' · ') : 'Fixed estate fare'}</div>
-                  </div>
-                  <div class="text-sm font-black text-navy-900 whitespace-nowrap">${formatGBP(calc.total)}</div>
-                </div>
-              `;
-            }).join('')}
+      el.innerHTML = orderedFares.map((fare) => {
+        const calc = calculateBreakdown(fare.code, fare, 'from_folkestone');
+        const notes = [];
+        if (calc.dropoff > 0) notes.push(`Drop-off ${formatGBP(calc.dropoff)}`);
+        if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)}`);
+        if (String(fare.code || '').toUpperCase() === 'LON_C') notes.push('Congestion £15 (Mon–Fri 07–18 UK)');
+        if (calc.airport) notes.push(`${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on pickup`);
+        return `
+          <div class="py-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-navy-900">${fare.name}</div>
+              <div class="text-[11px] text-slate-500">${notes.length ? notes.join(' · ') : 'Fixed estate fare'}</div>
+            </div>
+            <div class="text-sm font-black text-navy-900 whitespace-nowrap">${formatGBP(calc.total)}</div>
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function getSavedRefs() {
@@ -808,7 +809,7 @@
       const select = document.getElementById('terminal');
       if (!wrap || !select) return;
       const fare = faresMap[code];
-      const list = isAirportFare(code, fare) ? getTerminalsForFare(code, fare) : [];
+      const list = getTerminalsForFare(code, fare);
       if (list.length) {
         wrap.classList.remove('hidden');
         select.required = true;
@@ -865,6 +866,50 @@
       }
     }
 
+    function populateFlatDestinations(rawList) {
+      faresMap = {};
+      const byCode = new Map();
+
+      // 1. Păstrează tot ce vine din API
+      for (const f of rawList) {
+        const code = String(f?.code || '').trim();
+        if (!code) continue;
+        byCode.set(code.toUpperCase(), f);
+      }
+
+      // 2. Completează ce lipsește din FALLBACK_FARES ca să nu lipsească Londra, Spitalele sau Ashford
+      for (const f of FALLBACK_FARES) {
+        const key = String(f.code).toUpperCase();
+        if (!byCode.has(key)) byCode.set(key, f);
+      }
+
+      // 3. Sortează: 1=Aeroporturi, 2=London Zones, 3=Spitale, 4=Ashford International
+      orderedFares = Array.from(byCode.values()).sort((a, b) => {
+        const ra = getSortRank(a);
+        const rb = getSortRank(b);
+        if (ra !== rb) return ra - rb;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+
+      const select = document.getElementById('destination');
+      if (select) {
+        const currentVal = select.value;
+        select.innerHTML = '<option value="">Select destination...</option>';
+        for (const fare of orderedFares) {
+          faresMap[fare.code] = fare;
+          const opt = document.createElement('option');
+          opt.value = fare.code;
+          const calc = calculateBreakdown(fare.code, fare, bookingDirection);
+          opt.textContent = `${fare.name} — ${formatGBP(calc.total)}`;
+          select.appendChild(opt);
+        }
+        if (currentVal && faresMap[currentVal]) select.value = currentVal;
+      }
+
+      setDirection(bookingDirection);
+      renderFaresList();
+    }
+
     async function loadFares() {
       setApiStatus('connecting', 'Connecting...');
       try {
@@ -872,34 +917,11 @@
         const data = await res.json();
         if (!res.ok || !data?.ok) throw new Error(data?.error || 'Failed to load fares');
         const list = Array.isArray(data.fares) ? data.fares : [];
-        faresMap = {};
-        const select = document.getElementById('destination');
-        if (select) {
-          const currentVal = select.value;
-          select.innerHTML = '<option value="">Select destination...</option>';
-          const order = ['airport', 'london', 'hospital'];
-          for (const cat of order) {
-            const items = list.filter((f) => normalizeCategory(f) === cat);
-            if (!items.length) continue;
-            const group = document.createElement('optgroup');
-            group.label = CATEGORY_LABELS[cat] || cat;
-            for (const fare of items) {
-              faresMap[fare.code] = fare;
-              const opt = document.createElement('option');
-              opt.value = fare.code;
-              const calc = calculateBreakdown(fare.code, fare, bookingDirection);
-              opt.textContent = `${fare.name} — ${formatGBP(calc.total)}`;
-              group.appendChild(opt);
-            }
-            select.appendChild(group);
-          }
-          if (currentVal && faresMap[currentVal]) select.value = currentVal;
-        }
-        setDirection(bookingDirection);
-        renderFaresList();
+        populateFlatDestinations(list);
         setApiStatus('live', 'Live');
       } catch (err) {
         console.warn('loadFares error:', err);
+        populateFlatDestinations([]);
         setApiStatus('offline', 'Offline');
       }
     }
@@ -928,7 +950,7 @@
 
       const destCode = document.getElementById('destination').value;
       const fare = faresMap[destCode];
-      if (!fare) return showError('Please select a valid airport, London zone, or hospital.');
+      if (!fare) return showError('Please select a valid destination.');
 
       const calc = calculateBreakdown(destCode, fare, bookingDirection);
       const isToFolkestone = bookingDirection === 'to_folkestone';
@@ -1301,4 +1323,4 @@
     });
   </script>
 </body>
-</htm
+</html>
