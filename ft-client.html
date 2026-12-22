@@ -113,7 +113,7 @@
     <section id="fares-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Fixed Fares</h2>
-        <p class="text-xs text-slate-500">One-way fixed fares (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet instead of drop-off.</p>
+        <p class="text-xs text-slate-500">Airports, London zones, and hospitals (Estate Car, up to 4 pax). Airport pickups include £14 Meet &amp; Greet instead of drop-off.</p>
       </div>
       <div id="fares-list-view" class="divide-y divide-slate-100 text-xs">
         <div class="py-4 text-center text-slate-400">Loading fares...</div>
@@ -183,7 +183,7 @@
     <form id="booking-form" class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Book Your Transfer</h2>
-        <p id="form-subtitle" class="text-xs text-slate-500">Choose destination, terminal (if airport), and time</p>
+        <p id="form-subtitle" class="text-xs text-slate-500">Airports, London zones, and hospitals</p>
       </div>
 
       <!-- Direction Switch Button -->
@@ -299,7 +299,17 @@
     const API_BASE = 'https://ft-api.nicumarcu15.workers.dev';
     const WHATSAPP_NUMBER = '447386966115';
     const MEET_AND_GREET_FEE = 14;
+    const DARTFORD_FEE_GBP = 2.5;
+    const CONGESTION_CHARGE_GBP = 15;
     const MIN_ADVANCE_MS = 12 * 60 * 60 * 1000;
+    const LONDON_ZONES_WITH_DARTFORD = new Set(['LON_C', 'LON_N', 'LON_E']);
+    const LONDON_CONGESTION_ZONES = new Set(['LON_C']);
+    const CATEGORY_LABELS = {
+      airport: 'Airports',
+      london: 'London Zones',
+      hospital: 'Hospitals'
+    };
+
     let faresMap = {};
     let bookingDirection = 'from_folkestone'; // 'from_folkestone' | 'to_folkestone'
     let soundEnabled = true;
@@ -341,6 +351,15 @@
       return Number.isInteger(n) ? `£${n}` : `£${n.toFixed(2)}`;
     }
 
+    function normalizeCategory(fare) {
+      const cat = String(fare?.category || '').trim().toLowerCase();
+      if (cat === 'airport' || cat === 'london' || cat === 'hospital') return cat;
+      const code = String(fare?.code || '').trim().toUpperCase();
+      if (code.startsWith('LON_')) return 'london';
+      if (['WHH', 'BHD', 'KCH'].includes(code)) return 'hospital';
+      return 'airport';
+    }
+
     function getTerminalsForFare(code, fare) {
       const upperCode = String(code || '').trim().toUpperCase();
       if (TERMINALS_BY_DEST[upperCode]) return TERMINALS_BY_DEST[upperCode];
@@ -355,14 +374,14 @@
     }
 
     function isAirportFare(code, fare) {
-      return getTerminalsForFare(code, fare).length > 0;
+      return normalizeCategory(fare) === 'airport' || getTerminalsForFare(code, fare).length > 0;
     }
 
     function isAirportPickupBooking(booking) {
       if (!booking) return false;
       const dir = booking.direction === 'to_folkestone' || String(booking.pickup_address || '').includes('[TO FOLKESTONE]');
       if (!dir) return false;
-      return isAirportFare(booking.destination_code, { name: booking.destination_name });
+      return getTerminalsForFare(booking.destination_code, { name: booking.destination_name }).length > 0;
     }
 
     function getTunnelLabel(code, fare) {
@@ -374,15 +393,52 @@
       return 'Dartford Crossing';
     }
 
+    function isCongestionActive(dateStr, timeStr) {
+      if (!dateStr || !timeStr) return false;
+      const d = new Date(`${dateStr}T${timeStr}`);
+      if (Number.isNaN(d.getTime())) return false;
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        weekday: 'short',
+        hour: '2-digit',
+        hour12: false
+      }).formatToParts(d);
+      const weekday = parts.find((p) => p.type === 'weekday')?.value;
+      const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? -1);
+      if (weekday === 'Sat' || weekday === 'Sun') return false;
+      return hour >= 7 && hour < 18;
+    }
+
     function calculateBreakdown(code, fare, direction) {
       if (!fare) return null;
+      const upperCode = String(code || fare.code || '').trim().toUpperCase();
       const base = Number(fare.estate_fare || 0);
-      const airport = isAirportFare(code, fare);
+      const category = normalizeCategory(fare);
+      const airport = category === 'airport' && getTerminalsForFare(code, fare).length > 0;
       const dropoff = (direction === 'to_folkestone' && airport) ? 0 : Number(fare.dropoff_fee || 0);
-      const tunnel = Number(fare.dartford_fee || 0);
+      const tunnel = Math.max(
+        Number(fare.dartford_fee || 0),
+        LONDON_ZONES_WITH_DARTFORD.has(upperCode) ? DARTFORD_FEE_GBP : 0
+      );
+      const dateVal = document.getElementById('pickup_date')?.value || '';
+      const timeVal = document.getElementById('pickup_time')?.value || '';
+      const congestion =
+        LONDON_CONGESTION_ZONES.has(upperCode) && isCongestionActive(dateVal, timeVal)
+          ? CONGESTION_CHARGE_GBP
+          : 0;
       const meetAndGreet = (direction === 'to_folkestone' && airport) ? MEET_AND_GREET_FEE : 0;
-      const total = Number((base + dropoff + tunnel + meetAndGreet).toFixed(2));
-      return { base, dropoff, tunnel, meetAndGreet, total, airport, tunnelLabel: getTunnelLabel(code, fare) };
+      const total = Number((base + dropoff + tunnel + congestion + meetAndGreet).toFixed(2));
+      return {
+        base,
+        dropoff,
+        tunnel,
+        congestion,
+        meetAndGreet,
+        total,
+        airport,
+        category,
+        tunnelLabel: getTunnelLabel(code, fare)
+      };
     }
 
     function setDirection(dir) {
@@ -419,8 +475,8 @@
       const airportSelected = isAirportFare(code, fare);
 
       if (bookingDirection === 'to_folkestone') {
-        if (subtitle) subtitle.textContent = 'Pickup from airport or town to Folkestone (includes £14 Meet & Greet for airports, no drop-off fee)';
-        if (destLabel) destLabel.textContent = 'Pickup Location / Airport *';
+        if (subtitle) subtitle.textContent = 'Pickup from airport, London zone, or hospital to Folkestone';
+        if (destLabel) destLabel.textContent = 'Pickup Location / Destination *';
         if (terminalLabel) terminalLabel.textContent = 'Arrival Terminal *';
         if (addrLabel) addrLabel.textContent = 'Drop-off Street Address (Folkestone / Area) *';
         if (cityLabel) cityLabel.textContent = 'Drop-off City / Town *';
@@ -440,7 +496,7 @@
         }
         policyNote?.classList.toggle('hidden', !airportSelected);
       } else {
-        if (subtitle) subtitle.textContent = 'Choose destination, terminal (if airport), and time';
+        if (subtitle) subtitle.textContent = 'Airports, London zones, and hospitals';
         if (destLabel) destLabel.textContent = 'Destination *';
         if (terminalLabel) terminalLabel.textContent = 'Airport Terminal *';
         if (addrLabel) addrLabel.textContent = 'Pickup Street Address *';
@@ -459,6 +515,7 @@
       }
 
       updateTerminalOptions(code);
+      refreshDestinationOptionLabels();
       updatePriceBox();
     }
 
@@ -503,22 +560,36 @@
         el.innerHTML = '<div class="py-4 text-center text-slate-400">Fares not loaded yet.</div>';
         return;
       }
-      el.innerHTML = list.map((fare) => {
-        const calc = calculateBreakdown(fare.code, fare, 'from_folkestone');
-        const notes = [];
-        if (calc.dropoff > 0) notes.push(`Drop-off ${formatGBP(calc.dropoff)}`);
-        if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)}`);
-        if (calc.airport) notes.push(`${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on pickup`);
-        return `
-          <div class="py-3 flex items-center justify-between gap-2">
-            <div>
-              <div class="font-bold text-navy-900">${fare.name}</div>
-              <div class="text-[11px] text-slate-500">${notes.length ? notes.join(' · ') : 'Fixed estate fare'}</div>
-            </div>
-            <div class="text-sm font-black text-navy-900 whitespace-nowrap">${formatGBP(calc.total)}</div>
+
+      const order = ['airport', 'london', 'hospital'];
+      const grouped = order
+        .map((cat) => ({ cat, items: list.filter((f) => normalizeCategory(f) === cat) }))
+        .filter((g) => g.items.length > 0);
+
+      el.innerHTML = grouped.map((group) => `
+        <div class="py-2 first:pt-0">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">${CATEGORY_LABELS[group.cat] || group.cat}</div>
+          <div class="divide-y divide-slate-100">
+            ${group.items.map((fare) => {
+              const calc = calculateBreakdown(fare.code, fare, 'from_folkestone');
+              const notes = [];
+              if (calc.dropoff > 0) notes.push(`Drop-off ${formatGBP(calc.dropoff)}`);
+              if (calc.tunnel > 0) notes.push(`${calc.tunnelLabel} ${formatGBP(calc.tunnel)}`);
+              if (String(fare.code || '').toUpperCase() === 'LON_C') notes.push('Congestion £15 (Mon–Fri 07–18 UK)');
+              if (calc.airport) notes.push(`${formatGBP(MEET_AND_GREET_FEE)} Meet & Greet on pickup`);
+              return `
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-navy-900">${fare.name}</div>
+                    <div class="text-[11px] text-slate-500">${notes.length ? notes.join(' · ') : 'Fixed estate fare'}</div>
+                  </div>
+                  <div class="text-sm font-black text-navy-900 whitespace-nowrap">${formatGBP(calc.total)}</div>
+                </div>
+              `;
+            }).join('')}
           </div>
-        `;
-      }).join('');
+        </div>
+      `).join('');
     }
 
     function getSavedRefs() {
@@ -737,7 +808,7 @@
       const select = document.getElementById('terminal');
       if (!wrap || !select) return;
       const fare = faresMap[code];
-      const list = getTerminalsForFare(code, fare);
+      const list = isAirportFare(code, fare) ? getTerminalsForFare(code, fare) : [];
       if (list.length) {
         wrap.classList.remove('hidden');
         select.required = true;
@@ -752,6 +823,17 @@
         wrap.classList.add('hidden');
         select.required = false;
         select.innerHTML = '<option value="N/A" selected>N/A</option>';
+      }
+    }
+
+    function refreshDestinationOptionLabels() {
+      const select = document.getElementById('destination');
+      if (!select) return;
+      for (const opt of select.options) {
+        if (!opt.value || !faresMap[opt.value]) continue;
+        const fare = faresMap[opt.value];
+        const calc = calculateBreakdown(fare.code, fare, bookingDirection);
+        opt.textContent = `${fare.name} — ${formatGBP(calc.total)}`;
       }
     }
 
@@ -776,6 +858,7 @@
         const rows = [`<div class="flex justify-between"><span>Base fare</span><span class="font-bold">${formatGBP(calc.base)}</span></div>`];
         if (calc.dropoff > 0) rows.push(`<div class="flex justify-between"><span>Airport drop-off fee</span><span class="font-bold">${formatGBP(calc.dropoff)}</span></div>`);
         if (calc.tunnel > 0) rows.push(`<div class="flex justify-between"><span>${calc.tunnelLabel}</span><span class="font-bold">${formatGBP(calc.tunnel)}</span></div>`);
+        if (calc.congestion > 0) rows.push(`<div class="flex justify-between text-amber-300"><span>Congestion Charge (UK peak)</span><span class="font-bold">${formatGBP(calc.congestion)}</span></div>`);
         if (calc.meetAndGreet > 0) rows.push(`<div class="flex justify-between text-gold-400"><span>Meet &amp; Greet (airport pickup)</span><span class="font-bold">${formatGBP(calc.meetAndGreet)}</span></div>`);
         feesListEl.innerHTML = rows.join('');
         feesListEl.classList.remove('hidden');
@@ -794,13 +877,21 @@
         if (select) {
           const currentVal = select.value;
           select.innerHTML = '<option value="">Select destination...</option>';
-          for (const fare of list) {
-            faresMap[fare.code] = fare;
-            const opt = document.createElement('option');
-            opt.value = fare.code;
-            const calc = calculateBreakdown(fare.code, fare, bookingDirection);
-            opt.textContent = `${fare.name} — ${formatGBP(calc.total)}`;
-            select.appendChild(opt);
+          const order = ['airport', 'london', 'hospital'];
+          for (const cat of order) {
+            const items = list.filter((f) => normalizeCategory(f) === cat);
+            if (!items.length) continue;
+            const group = document.createElement('optgroup');
+            group.label = CATEGORY_LABELS[cat] || cat;
+            for (const fare of items) {
+              faresMap[fare.code] = fare;
+              const opt = document.createElement('option');
+              opt.value = fare.code;
+              const calc = calculateBreakdown(fare.code, fare, bookingDirection);
+              opt.textContent = `${fare.name} — ${formatGBP(calc.total)}`;
+              group.appendChild(opt);
+            }
+            select.appendChild(group);
           }
           if (currentVal && faresMap[currentVal]) select.value = currentVal;
         }
@@ -837,7 +928,7 @@
 
       const destCode = document.getElementById('destination').value;
       const fare = faresMap[destCode];
-      if (!fare) return showError('Please select a valid airport / destination.');
+      if (!fare) return showError('Please select a valid airport, London zone, or hospital.');
 
       const calc = calculateBreakdown(destCode, fare, bookingDirection);
       const isToFolkestone = bookingDirection === 'to_folkestone';
@@ -1169,6 +1260,9 @@
         setDirection(bookingDirection);
       });
 
+      document.getElementById('pickup_date')?.addEventListener('change', updatePriceBox);
+      document.getElementById('pickup_time')?.addEventListener('change', updatePriceBox);
+
       document.getElementById('booking-form')?.addEventListener('submit', handleBookingSubmit);
 
       document.addEventListener('visibilitychange', () => {
@@ -1207,4 +1301,4 @@
     });
   </script>
 </body>
-</html>
+</htm
