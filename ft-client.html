@@ -97,6 +97,19 @@
     </div>
   </div>
 
+  <!-- Return to App Banner (after Stripe in browser) -->
+  <div id="open-app-banner" class="hidden bg-navy-900 text-white px-4 py-3 border-b border-gold-500/40 shadow">
+    <div class="max-w-md mx-auto flex items-center justify-between gap-3">
+      <div class="text-xs font-bold leading-snug">
+        <span class="text-gold-400">Payment finished?</span><br>
+        Return directly to the FT Client app.
+      </div>
+      <a id="open-app-link" href="folkestonetransfers://track" class="shrink-0 px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-900 text-xs font-extrabold transition">
+        📲 Open App
+      </a>
+    </div>
+  </div>
+
   <!-- Main Content -->
   <main class="flex-1 max-w-md w-full mx-auto p-4 pb-10 space-y-4">
 
@@ -1332,6 +1345,17 @@
         if (isActive) syncTrackedStatusNow();
       });
 
+      appPlugin?.addListener?.('appUrlOpen', ({ url }) => {
+        try {
+          const parsed = new URL(url);
+          const ref = String(parsed.searchParams.get('ref') || '').trim().toUpperCase();
+          if (ref) {
+            saveBookingRef(ref);
+            openTrackView(ref);
+          }
+        } catch {}
+      });
+
       const params = new URLSearchParams(window.location.search);
       const urlRef = String(params.get('ref') || '').trim().toUpperCase();
       const paymentState = params.get('payment');
@@ -1345,6 +1369,15 @@
         showGlobalStatusBanner(urlRef, 'Payment received — confirming booking');
       } else if (paymentState === 'cancelled' && urlRef) {
         showGlobalStatusBanner(urlRef, 'Payment cancelled — still unpaid');
+      }
+
+      // Show "Open App" button when returning from Stripe in browser (not inside APK)
+      const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
+      if (!isNative && paymentState && urlRef) {
+        const banner = document.getElementById('open-app-banner');
+        const link = document.getElementById('open-app-link');
+        if (link) link.href = `folkestonetransfers://track?ref=${encodeURIComponent(urlRef)}`;
+        banner?.classList.remove('hidden');
       }
 
       if (trackedRef) {
