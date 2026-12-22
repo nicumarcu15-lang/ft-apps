@@ -407,7 +407,6 @@
       return 'Dartford Crossing';
     }
 
-    // Estimare minute până la tunel / pod (Dartford sau Silvertown)
     function getMinutesToTunnel(code, direction) {
       const upper = String(code || '').trim().toUpperCase();
       if (direction === 'from_folkestone') {
@@ -423,7 +422,6 @@
       return 45;
     }
 
-    // Estimare minute până la intrarea în Congestion Charge Zone (LON_C)
     function getMinutesToCongestionZone(code, direction) {
       const upper = String(code || '').trim().toUpperCase();
       if (direction === 'from_folkestone') {
@@ -448,14 +446,12 @@
       return { weekday, hour };
     }
 
-    // Regula unificată pentru tuneluri (Dartford Crossing & Silvertown Tunnel): 06:00–22:00 ora UK pe ora estimată de trecere
     function isTunnelActive(dateStr, timeStr, code, direction) {
       const parts = getEstimatedUkTimeParts(dateStr, timeStr, getMinutesToTunnel(code, direction));
       if (!parts) return true;
       return parts.hour >= 6 && parts.hour < 22;
     }
 
-    // Regula unificată pentru Congestion Charge: Mon–Fri 07:00–18:00, Sat–Sun 12:00–18:00 ora UK pe ora estimată de intrare
     function isCongestionActive(dateStr, timeStr, code = 'LON_C', direction = 'from_folkestone') {
       const parts = getEstimatedUkTimeParts(dateStr, timeStr, getMinutesToCongestionZone(code, direction));
       if (!parts) return false;
@@ -1087,7 +1083,7 @@
 
       errEl?.classList.add('hidden');
 
-      const requiresCard = isAirportPickupBooking(booking) || Boolean(booking.payment_required);
+      const requiresCard = isAirportPickupBooking(booking);
       const status = String(booking.status || 'Pending');
       const paymentStatus = String(booking.payment_status || 'unpaid').toLowerCase();
       const isPaid = paymentStatus === 'paid' || status === 'Confirmed & Paid';
@@ -1162,7 +1158,12 @@
           }
         }
 
-        window.location.href = checkoutUrl;
+        const browserPlugin = window.Capacitor?.Plugins?.Browser;
+        if (window.Capacitor?.isNativePlatform?.() && browserPlugin?.open) {
+          await browserPlugin.open({ url: checkoutUrl });
+        } else {
+          window.location.href = checkoutUrl;
+        }
       } catch (err) {
         if (errEl) {
           errEl.textContent = err.message || 'Could not start Stripe checkout.';
@@ -1262,7 +1263,7 @@
         }
 
         const isPaid = String(booking.payment_status || '').toLowerCase() === 'paid' || currentStatus === 'Confirmed & Paid';
-        const requiresCard = isAirportPickupBooking(booking) || Boolean(booking.payment_required);
+        const requiresCard = isAirportPickupBooking(booking);
         if (payBadge) {
           if (isPaid) {
             payBadge.textContent = 'Paid';
