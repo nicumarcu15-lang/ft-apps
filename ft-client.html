@@ -60,6 +60,11 @@
         <span>Fixed Fares</span>
       </button>
 
+      <a href="https://nicumarcu15-lang.github.io/ft-apps/privacy.html" target="_blank" rel="noopener" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-bold text-navy-900 hover:bg-slate-100 transition">
+        <span>🔒</span>
+        <span>Privacy Policy</span>
+      </a>
+
       <div class="pt-3 mt-3 border-t border-slate-100 px-3.5">
         <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">Recent Bookings</div>
         <div id="menu-bookings-list" class="space-y-1.5">
@@ -197,19 +202,30 @@
         <div id="track-res-details" class="space-y-1 pt-2 border-t border-slate-200 text-slate-700"></div>
       </div>
 
-      <!-- Stripe Payment Box for ALL To Folkestone Pickups -->
+      <!-- Stripe Payment Box for ALL Bookings -->
       <div id="stripe-payment-box" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-black uppercase tracking-wider text-navy-900">Card Payment Required</span>
           <span id="stripe-pay-amount" class="text-sm font-black text-navy-900">£0</span>
         </div>
         <p id="stripe-pay-note" class="text-[11px] text-slate-700 leading-snug">
-          Your pickup to Folkestone has been accepted. Complete card payment via Stripe to confirm your driver.
+          Your booking has been accepted. Complete card payment via Stripe to confirm your driver.
+        </p>
+        <p class="text-[10px] text-slate-600 leading-snug">
+          Free cancellation up to <strong>12 hours</strong> before pickup (100% refund). Within 12 hours, a <strong>50% refund</strong> applies subject to operator review.
         </p>
         <div id="stripe-pay-error" class="hidden text-[11px] font-semibold text-red-700"></div>
         <button type="button" id="stripe-pay-btn" onclick="startStripeCheckout()" class="w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-extrabold text-sm shadow transition">
           💳 Pay Now with Card (Stripe)
         </button>
+      </div>
+
+      <!-- Cancel Booking Box (12h self-cancel rule) -->
+      <div id="cancel-booking-wrap" class="hidden rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+        <button type="button" id="cancel-booking-btn" onclick="handleClientCancelBooking()" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition">
+          Cancel Booking
+        </button>
+        <p id="cancel-policy-status" class="text-[11px] text-slate-600 text-center leading-snug"></p>
       </div>
 
       <a id="track-wa-link" href="#" target="_blank" rel="noopener" class="hidden w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm text-center">
@@ -337,8 +353,8 @@
       <button type="submit" id="submit-btn" class="w-full py-3.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-900 font-extrabold text-sm shadow-lg transition-all active:scale-95">
         Confirm Booking
       </button>
-      <p id="payment-policy-note" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-semibold text-center">
-        All pickups to Folkestone require card payment via Stripe after the operator accepts your request.
+      <p id="payment-policy-note" class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-semibold text-center">
+        Card payment via Stripe is required after operator acceptance. Free cancellation up to 12 hours before pickup (100% refund); within 12 hours, 50% refund applies subject to review.
       </p>
     </form>
   </main>
@@ -350,6 +366,7 @@
     const DARTFORD_FEE_GBP = 7;
     const CONGESTION_CHARGE_GBP = 18;
     const MIN_ADVANCE_MS = 12 * 60 * 60 * 1000;
+    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
     const LONDON_ZONES_WITH_DARTFORD = new Set(['LON_C', 'LON_N', 'LON_E']);
     const LONDON_CONGESTION_ZONES = new Set(['LON_C']);
 
@@ -385,7 +402,7 @@
 
     const STATUS_MESSAGES = {
       Pending: 'Waiting for operator confirmation.',
-      Accepted: 'Your booking has been accepted by the driver.',
+      Accepted: 'Your booking has been accepted. Complete card payment to confirm.',
       'Driver Arrived': 'Your driver has arrived at the pickup point.',
       'Passenger on Board': 'Transfer in progress.',
       Completed: 'Transfer completed. Thank you for riding with us.',
@@ -439,16 +456,9 @@
       return getTerminalsForFare(code, fare).length > 0;
     }
 
-    // Card payment required for ALL "To Folkestone" pickups (airports, London zones, hospitals)
+    // Stripe card payment required for ALL bookings (both directions) for no-show protection
     function isAirportPickupBooking(booking) {
-      if (!booking) return false;
-      return (
-        booking.direction === 'to_folkestone' ||
-        booking.payment_required === true ||
-        booking.payment_required === 1 ||
-        String(booking.pickup_address || '').includes('[TO FOLKESTONE]') ||
-        String(booking.terminal || '').toUpperCase().includes('PICKUP')
-      );
+      return Boolean(booking);
     }
 
     function getTunnelLabel(code, fare) {
@@ -540,6 +550,87 @@
       return { base, dropoff, tunnel, congestion, meetAndGreet, total, airport, tunnelLabel: getTunnelLabel(code, fare) };
     }
 
+    function getCancellationWindowInfo(booking) {
+      const pickupMs = new Date(booking?.pickup_datetime || '').getTime();
+      if (!Number.isFinite(pickupMs)) {
+        return { canSelfCancel: false, hoursLeft: null };
+      }
+      const diffMs = pickupMs - Date.now();
+      return {
+        canSelfCancel: diffMs >= TWELVE_HOURS_MS,
+        hoursLeft: diffMs / (60 * 60 * 1000)
+      };
+    }
+
+    function renderCancelBookingBox(booking) {
+      const wrap = document.getElementById('cancel-booking-wrap');
+      const btn = document.getElementById('cancel-booking-btn');
+      const infoEl = document.getElementById('cancel-policy-status');
+      if (!wrap || !btn || !infoEl || !booking) return;
+
+      const status = String(booking.status || 'Pending');
+      if (status === 'Cancelled' || status === 'Completed' || status === 'Passenger on Board') {
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      const win = getCancellationWindowInfo(booking);
+      const isPaid = String(booking.payment_status || '').toLowerCase() === 'paid';
+
+      if (win.canSelfCancel) {
+        btn.disabled = false;
+        btn.className = 'w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition';
+        btn.textContent = 'Cancel Booking (Free · 100% Refund)';
+        infoEl.textContent = isPaid
+          ? 'More than 12 hours before pickup: eligible for 100% Stripe refund.'
+          : 'More than 12 hours before pickup: free cancellation.';
+      } else {
+        btn.disabled = true;
+        btn.className = 'w-full py-3 rounded-xl bg-slate-200 text-slate-600 font-bold text-sm cursor-not-allowed';
+        btn.textContent = 'Self-Cancel Locked (< 12h)';
+        infoEl.textContent = isPaid
+          ? 'Within 12 hours of pickup: 50% refund applies. Contact WhatsApp support for manual review.'
+          : 'Within 12 hours of pickup: 50% cancellation rule applies. Contact WhatsApp support.';
+      }
+    }
+
+    async function handleClientCancelBooking() {
+      const booking = currentTrackedBooking;
+      if (!booking?.ref) return;
+
+      const win = getCancellationWindowInfo(booking);
+      if (!win.canSelfCancel) {
+        alert('Free self-cancellation closes 12 hours before pickup. Within 12 hours, a 50% refund rule applies — please contact support on WhatsApp.');
+        return;
+      }
+
+      const confirmed = confirm(`Cancel ${booking.ref}? You are more than 12 hours before pickup (eligible for 100% refund).`);
+      if (!confirmed) return;
+
+      const btn = document.getElementById('cancel-booking-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Cancelling...';
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/bookings/${encodeURIComponent(booking.ref)}/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: 'client_cancelled_over_12h' })
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || 'Could not cancel booking.');
+        }
+        await checkTrackedBooking(true);
+      } catch (err) {
+        alert(err.message || 'Cancellation failed.');
+        renderCancelBookingBox(booking);
+      }
+    }
+
     function getClientHistory() {
       try {
         const parsed = JSON.parse(localStorage.getItem('ft_client_history') || '[]');
@@ -555,7 +646,7 @@
       if (status !== 'Completed' && status !== 'Cancelled') return;
 
       const cleanRef = String(booking.ref).trim().toUpperCase();
-      const isToFolkestone = isAirportPickupBooking(booking);
+      const isToFolkestone = String(booking.pickup_address || '').includes('[TO FOLKESTONE]') || booking.direction === 'to_folkestone';
       const rawAddress = String(booking.pickup_address || '').replace(/^\[TO FOLKESTONE\]\s*/i, '').trim();
       const destLabel = `${booking.destination_name || booking.destination_code || '-'}${booking.terminal && booking.terminal !== 'N/A' ? ` (${booking.terminal})` : ''}`;
       const route = isToFolkestone
@@ -700,7 +791,6 @@
         if (submitBtn && !submitBtn.disabled) {
           submitBtn.textContent = 'Request Pickup';
         }
-        policyNote?.classList.remove('hidden');
       } else {
         if (subtitle) subtitle.textContent = 'Pickup in Folkestone → Drop-off at airport, London, or hospital';
         if (addressBadge) addressBadge.textContent = 'Pickup';
@@ -719,9 +809,9 @@
           flightInput.placeholder = 'Flight Number (Optional, e.g. BA2740)';
         }
         if (submitBtn && !submitBtn.disabled) submitBtn.textContent = 'Confirm Booking';
-        policyNote?.classList.add('hidden');
       }
 
+      policyNote?.classList.remove('hidden');
       updateTerminalOptions(code);
       refreshDestinationOptionLabels();
       updatePriceBox();
@@ -1195,8 +1285,8 @@
         customer_phone: document.getElementById('customer_phone').value.trim(),
         customer_email: document.getElementById('customer_email').value.trim(),
         direction: bookingDirection,
-        payment_required: Boolean(isToFolkestone),
-        payment_status: isToFolkestone ? 'unpaid' : 'not_required',
+        payment_required: true,
+        payment_status: 'unpaid',
         meet_and_greet_fee: calc.meetAndGreet,
         pickup_address: isToFolkestone ? `[TO FOLKESTONE] ${rawAddress}` : rawAddress,
         pickup_city: rawCity,
@@ -1272,7 +1362,7 @@
       if (amountEl) amountEl.textContent = formatGBP(booking.total_price);
 
       if (status !== 'Accepted') {
-        if (noteEl) noteEl.textContent = 'Card payment via Stripe will unlock as soon as the operator accepts your pickup to Folkestone.';
+        if (noteEl) noteEl.textContent = 'Card payment via Stripe will unlock as soon as the operator accepts your booking.';
         if (payBtn) {
           payBtn.disabled = true;
           payBtn.textContent = '⏳ Waiting for Operator Acceptance';
@@ -1281,7 +1371,7 @@
         return;
       }
 
-      if (noteEl) noteEl.textContent = 'Your pickup to Folkestone has been accepted. Complete card payment via Stripe to confirm your driver.';
+      if (noteEl) noteEl.textContent = 'Your booking has been accepted. Complete card payment via Stripe to confirm your driver.';
       if (payBtn) {
         payBtn.disabled = false;
         payBtn.textContent = `💳 Pay ${formatGBP(booking.total_price)} with Card (Stripe)`;
@@ -1407,6 +1497,7 @@
           }
           resBox?.classList.add('hidden');
           document.getElementById('stripe-payment-box')?.classList.add('hidden');
+          document.getElementById('cancel-booking-wrap')?.classList.add('hidden');
           return;
         }
 
@@ -1452,7 +1543,8 @@
 
         document.getElementById('track-res-msg').textContent = STATUS_MESSAGES[currentStatus] || '';
 
-        const dirText = isAirportPickupBooking(booking) ? 'To Folkestone' : 'From Folkestone';
+        const isToFolkestone = String(booking.pickup_address || '').includes('[TO FOLKESTONE]') || booking.direction === 'to_folkestone';
+        const dirText = isToFolkestone ? 'To Folkestone' : 'From Folkestone';
 
         document.getElementById('track-res-details').innerHTML = `
           <div><strong>Direction:</strong> ${dirText}</div>
@@ -1463,6 +1555,7 @@
         `;
         resBox?.classList.remove('hidden');
         renderStripePaymentBox(booking);
+        renderCancelBookingBox(booking);
       } catch (err) {
         if (manual && errBox) {
           errBox.textContent = 'Could not check booking status.';
