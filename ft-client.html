@@ -443,6 +443,8 @@
       if (!booking) return false;
       const isToFolkestone =
         booking.direction === 'to_folkestone' ||
+        booking.payment_required === true ||
+        booking.payment_required === 1 ||
         String(booking.pickup_address || '').includes('[TO FOLKESTONE]') ||
         String(booking.terminal || '').toUpperCase().includes('PICKUP');
       if (!isToFolkestone) return false;
@@ -1359,7 +1361,7 @@
         document.getElementById('track-ref-input').value = targetRef;
         trackedRef = targetRef;
         localStorage.setItem('ft_last_ref', targetRef);
-        checkTrackedBooking(false);
+        checkTrackedBooking(true);
       }
 
       clearInterval(trackTimer);
