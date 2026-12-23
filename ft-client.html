@@ -197,14 +197,14 @@
         <div id="track-res-details" class="space-y-1 pt-2 border-t border-slate-200 text-slate-700"></div>
       </div>
 
-      <!-- Stripe Payment Box for Accepted Airport Pickups -->
+      <!-- Stripe Payment Box for ALL To Folkestone Pickups -->
       <div id="stripe-payment-box" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-black uppercase tracking-wider text-navy-900">Card Payment Required</span>
           <span id="stripe-pay-amount" class="text-sm font-black text-navy-900">£0</span>
         </div>
         <p id="stripe-pay-note" class="text-[11px] text-slate-700 leading-snug">
-          Your airport pickup has been accepted. Complete card payment via Stripe to confirm your driver.
+          Your pickup to Folkestone has been accepted. Complete card payment via Stripe to confirm your driver.
         </p>
         <div id="stripe-pay-error" class="hidden text-[11px] font-semibold text-red-700"></div>
         <button type="button" id="stripe-pay-btn" onclick="startStripeCheckout()" class="w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-extrabold text-sm shadow transition">
@@ -338,7 +338,7 @@
         Confirm Booking
       </button>
       <p id="payment-policy-note" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-semibold text-center">
-        Airport pickups require card payment via Stripe after the operator accepts your request.
+        All pickups to Folkestone require card payment via Stripe after the operator accepts your request.
       </p>
     </form>
   </main>
@@ -439,22 +439,15 @@
       return getTerminalsForFare(code, fare).length > 0;
     }
 
+    // Card payment required for ALL "To Folkestone" pickups (airports, London zones, hospitals)
     function isAirportPickupBooking(booking) {
       if (!booking) return false;
-      const isToFolkestone =
+      return (
         booking.direction === 'to_folkestone' ||
         booking.payment_required === true ||
         booking.payment_required === 1 ||
         String(booking.pickup_address || '').includes('[TO FOLKESTONE]') ||
-        String(booking.terminal || '').toUpperCase().includes('PICKUP');
-      if (!isToFolkestone) return false;
-
-      const code = String(booking.destination_code || '').trim().toUpperCase();
-      const name = String(booking.destination_name || '').trim().toLowerCase();
-      return (
-        getTerminalsForFare(code, { name }).length > 0 ||
-        ['LHR', 'LGW', 'STN', 'LTN', 'LCY', 'LONDONCITY'].includes(code) ||
-        /airport/.test(name)
+        String(booking.terminal || '').toUpperCase().includes('PICKUP')
       );
     }
 
@@ -705,9 +698,9 @@
           flightInput.placeholder = airportSelected ? 'e.g. BA2740 (Required)' : 'Flight Number (Optional)';
         }
         if (submitBtn && !submitBtn.disabled) {
-          submitBtn.textContent = airportSelected ? 'Request Pickup' : 'Confirm Booking';
+          submitBtn.textContent = 'Request Pickup';
         }
-        policyNote?.classList.toggle('hidden', !airportSelected);
+        policyNote?.classList.remove('hidden');
       } else {
         if (subtitle) subtitle.textContent = 'Pickup in Folkestone → Drop-off at airport, London, or hospital';
         if (addressBadge) addressBadge.textContent = 'Pickup';
@@ -1202,8 +1195,8 @@
         customer_phone: document.getElementById('customer_phone').value.trim(),
         customer_email: document.getElementById('customer_email').value.trim(),
         direction: bookingDirection,
-        payment_required: Boolean(isToFolkestone && calc.airport),
-        payment_status: (isToFolkestone && calc.airport) ? 'unpaid' : 'not_required',
+        payment_required: Boolean(isToFolkestone),
+        payment_status: isToFolkestone ? 'unpaid' : 'not_required',
         meet_and_greet_fee: calc.meetAndGreet,
         pickup_address: isToFolkestone ? `[TO FOLKESTONE] ${rawAddress}` : rawAddress,
         pickup_city: rawCity,
@@ -1279,7 +1272,7 @@
       if (amountEl) amountEl.textContent = formatGBP(booking.total_price);
 
       if (status !== 'Accepted') {
-        if (noteEl) noteEl.textContent = 'Card payment via Stripe will unlock as soon as the operator accepts your airport pickup.';
+        if (noteEl) noteEl.textContent = 'Card payment via Stripe will unlock as soon as the operator accepts your pickup to Folkestone.';
         if (payBtn) {
           payBtn.disabled = true;
           payBtn.textContent = '⏳ Waiting for Operator Acceptance';
@@ -1288,7 +1281,7 @@
         return;
       }
 
-      if (noteEl) noteEl.textContent = 'Your airport pickup has been accepted. Complete card payment via Stripe to confirm your driver.';
+      if (noteEl) noteEl.textContent = 'Your pickup to Folkestone has been accepted. Complete card payment via Stripe to confirm your driver.';
       if (payBtn) {
         payBtn.disabled = false;
         payBtn.textContent = `💳 Pay ${formatGBP(booking.total_price)} with Card (Stripe)`;
