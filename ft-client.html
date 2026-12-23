@@ -47,6 +47,14 @@
         <span>Track Live Booking</span>
       </button>
 
+      <button type="button" onclick="navTo('history')" class="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-left text-sm font-bold text-navy-900 hover:bg-slate-100 transition">
+        <span class="flex items-center gap-3">
+          <span>📜</span>
+          <span>History</span>
+        </span>
+        <span id="menu-history-count" class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-extrabold">0</span>
+      </button>
+
       <button type="button" onclick="navTo('fares')" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-bold text-navy-900 hover:bg-slate-100 transition">
         <span>💷</span>
         <span>Fixed Fares</span>
@@ -120,6 +128,27 @@
         <span class="text-[10px] text-slate-400">Tap to track live</span>
       </div>
       <div id="my-bookings-list" class="flex flex-wrap gap-1.5"></div>
+    </section>
+
+    <!-- History View -->
+    <section id="history-card" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-extrabold text-navy-900">My History</h2>
+          <p class="text-xs text-slate-500">Your completed &amp; cancelled trips stored on this device</p>
+        </div>
+        <button type="button" onclick="clearClientHistory()" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[10px] font-bold">
+          Clear
+        </button>
+      </div>
+
+      <div id="history-list-view" class="space-y-2.5 text-xs">
+        <div class="py-6 text-center text-slate-400">No completed trips yet.</div>
+      </div>
+
+      <button type="button" onclick="closeSubViews()" class="w-full py-3 rounded-xl bg-navy-900 text-white font-bold text-sm">
+        ← Back to Booking Form
+      </button>
     </section>
 
     <!-- Fixed Fares View -->
@@ -211,7 +240,7 @@
 
       <div id="error-box" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"></div>
 
-      <!-- Route Section A (Pickup in To Folkestone / Address in From Folkestone) -->
+      <!-- Route Section A -->
       <div id="section-airport" class="space-y-2.5 rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
         <div id="airport-section-badge" class="text-[10px] font-black uppercase tracking-wider text-navy-900">Drop-off</div>
         <div>
@@ -229,7 +258,7 @@
         </div>
       </div>
 
-      <!-- Route Section B (Address in Folkestone) -->
+      <!-- Route Section B -->
       <div id="section-address" class="space-y-2.5 rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
         <div id="address-section-badge" class="text-[10px] font-black uppercase tracking-wider text-navy-900">Pickup</div>
         <div>
@@ -412,9 +441,19 @@
 
     function isAirportPickupBooking(booking) {
       if (!booking) return false;
-      const dir = booking.direction === 'to_folkestone' || String(booking.pickup_address || '').includes('[TO FOLKESTONE]');
-      if (!dir) return false;
-      return getTerminalsForFare(booking.destination_code, { name: booking.destination_name }).length > 0;
+      const isToFolkestone =
+        booking.direction === 'to_folkestone' ||
+        String(booking.pickup_address || '').includes('[TO FOLKESTONE]') ||
+        String(booking.terminal || '').toUpperCase().includes('PICKUP');
+      if (!isToFolkestone) return false;
+
+      const code = String(booking.destination_code || '').trim().toUpperCase();
+      const name = String(booking.destination_name || '').trim().toLowerCase();
+      return (
+        getTerminalsForFare(code, { name }).length > 0 ||
+        ['LHR', 'LGW', 'STN', 'LTN', 'LCY', 'LONDONCITY'].includes(code) ||
+        /airport/.test(name)
+      );
     }
 
     function getTunnelLabel(code, fare) {
@@ -506,6 +545,96 @@
       return { base, dropoff, tunnel, congestion, meetAndGreet, total, airport, tunnelLabel: getTunnelLabel(code, fare) };
     }
 
+    function getClientHistory() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem('ft_client_history') || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveClientHistoryItem(booking) {
+      if (!booking?.ref) return;
+      const status = String(booking.status || '');
+      if (status !== 'Completed' && status !== 'Cancelled') return;
+
+      const cleanRef = String(booking.ref).trim().toUpperCase();
+      const isToFolkestone = isAirportPickupBooking(booking);
+      const rawAddress = String(booking.pickup_address || '').replace(/^\[TO FOLKESTONE\]\s*/i, '').trim();
+      const destLabel = `${booking.destination_name || booking.destination_code || '-'}${booking.terminal && booking.terminal !== 'N/A' ? ` (${booking.terminal})` : ''}`;
+      const route = isToFolkestone
+        ? `${destLabel} → ${rawAddress}`
+        : `${rawAddress} → ${destLabel}`;
+
+      const item = {
+        ref: cleanRef,
+        status,
+        route,
+        pickup_datetime: booking.pickup_datetime || '',
+        total_price: Number(booking.total_price || 0),
+        saved_at: new Date().toISOString()
+      };
+
+      const list = getClientHistory().filter((x) => x.ref !== cleanRef);
+      list.unshift(item);
+      localStorage.setItem('ft_client_history', JSON.stringify(list.slice(0, 30)));
+      updateHistoryCountBadge();
+    }
+
+    function clearClientHistory() {
+      if (!confirm('Clear your saved trip history on this device?')) return;
+      localStorage.removeItem('ft_client_history');
+      updateHistoryCountBadge();
+      renderClientHistory();
+    }
+
+    function updateHistoryCountBadge() {
+      const badge = document.getElementById('menu-history-count');
+      if (!badge) return;
+      badge.textContent = String(getClientHistory().length);
+    }
+
+    function renderClientHistory() {
+      const el = document.getElementById('history-list-view');
+      if (!el) return;
+      const list = getClientHistory();
+      updateHistoryCountBadge();
+
+      if (!list.length) {
+        el.innerHTML = '<div class="py-6 text-center text-slate-400">No completed trips yet.</div>';
+        return;
+      }
+
+      el.innerHTML = list.map((item) => {
+        const dt = item.pickup_datetime
+          ? new Date(item.pickup_datetime).toLocaleString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit'
+            })
+          : '—';
+        const badgeClass = item.status === 'Completed'
+          ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+          : 'bg-rose-100 text-rose-800 border-rose-200';
+        return `
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-black text-navy-900">${item.ref}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">${item.status}</span>
+            </div>
+            <div class="text-[11px] font-semibold text-slate-700">${item.route}</div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+              <span>${dt}</span>
+              <span class="font-black text-navy-900">${formatGBP(item.total_price)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function setDirection(dir) {
       bookingDirection = dir === 'to_folkestone' ? 'to_folkestone' : 'from_folkestone';
       const btnFrom = document.getElementById('dir-from-folkestone');
@@ -521,7 +650,6 @@
         }
       }
 
-      // Reorder Pickup / Drop-off sections so literal Pickup is always first
       const secAirport = document.getElementById('section-airport');
       const secAddress = document.getElementById('section-address');
       const errorBox = document.getElementById('error-box');
@@ -607,6 +735,7 @@
     function openSideMenu() {
       document.getElementById('menu-backdrop')?.classList.remove('hidden');
       document.getElementById('side-menu')?.classList.remove('-translate-x-full');
+      updateHistoryCountBadge();
       renderMyBookingsBar();
     }
 
@@ -619,12 +748,23 @@
       closeSideMenu();
       if (section === 'book') closeSubViews();
       else if (section === 'track') openTrackView();
+      else if (section === 'history') openHistoryView();
       else if (section === 'fares') openFaresView();
+    }
+
+    function openHistoryView() {
+      document.getElementById('booking-form').classList.add('hidden');
+      document.getElementById('track-card').classList.add('hidden');
+      document.getElementById('fares-card').classList.add('hidden');
+      document.getElementById('history-card').classList.remove('hidden');
+      renderMyBookingsBar();
+      renderClientHistory();
     }
 
     function openFaresView() {
       document.getElementById('booking-form').classList.add('hidden');
       document.getElementById('track-card').classList.add('hidden');
+      document.getElementById('history-card').classList.add('hidden');
       document.getElementById('fares-card').classList.remove('hidden');
       renderMyBookingsBar();
       renderFaresList();
@@ -633,6 +773,7 @@
     function closeSubViews() {
       document.getElementById('track-card').classList.add('hidden');
       document.getElementById('fares-card').classList.add('hidden');
+      document.getElementById('history-card').classList.add('hidden');
       document.getElementById('booking-form').classList.remove('hidden');
       renderMyBookingsBar();
     }
@@ -1127,19 +1268,15 @@
       const paymentStatus = String(booking.payment_status || 'unpaid').toLowerCase();
       const isPaid = paymentStatus === 'paid' || status === 'Confirmed & Paid';
 
-      if (!requiresCard || status === 'Cancelled' || status === 'Completed') {
+      if (!requiresCard || status === 'Cancelled' || status === 'Completed' || isPaid) {
         box.classList.add('hidden');
         return;
       }
 
-      if (isPaid) {
-        box.classList.add('hidden');
-        return;
-      }
+      box.classList.remove('hidden');
+      if (amountEl) amountEl.textContent = formatGBP(booking.total_price);
 
       if (status !== 'Accepted') {
-        box.classList.remove('hidden');
-        if (amountEl) amountEl.textContent = formatGBP(booking.total_price);
         if (noteEl) noteEl.textContent = 'Card payment via Stripe will unlock as soon as the operator accepts your airport pickup.';
         if (payBtn) {
           payBtn.disabled = true;
@@ -1149,8 +1286,6 @@
         return;
       }
 
-      box.classList.remove('hidden');
-      if (amountEl) amountEl.textContent = formatGBP(booking.total_price);
       if (noteEl) noteEl.textContent = 'Your airport pickup has been accepted. Complete card payment via Stripe to confirm your driver.';
       if (payBtn) {
         payBtn.disabled = false;
@@ -1216,6 +1351,7 @@
       const targetRef = String(ref || trackedRef || document.getElementById('track-ref-input').value || '').trim().toUpperCase();
       document.getElementById('booking-form').classList.add('hidden');
       document.getElementById('fares-card').classList.add('hidden');
+      document.getElementById('history-card').classList.add('hidden');
       document.getElementById('track-card').classList.remove('hidden');
       renderMyBookingsBar();
 
@@ -1280,6 +1416,8 @@
         }
 
         currentTrackedBooking = booking;
+        saveClientHistoryItem(booking);
+
         const currentStatus = String(booking.status || 'Pending');
         if (lastKnownStatus && lastKnownStatus !== currentStatus) {
           if (alertBox) {
@@ -1319,13 +1457,7 @@
 
         document.getElementById('track-res-msg').textContent = STATUS_MESSAGES[currentStatus] || '';
 
-        const dirText = booking.direction === 'to_folkestone'
-          ? 'To Folkestone'
-          : booking.direction === 'from_folkestone'
-            ? 'From Folkestone'
-            : String(booking.pickup_address || '').includes('[TO FOLKESTONE]')
-              ? 'To Folkestone'
-              : 'From Folkestone';
+        const dirText = isAirportPickupBooking(booking) ? 'To Folkestone' : 'From Folkestone';
 
         document.getElementById('track-res-details').innerHTML = `
           <div><strong>Direction:</strong> ${dirText}</div>
@@ -1349,6 +1481,7 @@
       setDirection('from_folkestone');
       loadFares();
       registerPushToken();
+      updateHistoryCountBadge();
       renderMyBookingsBar();
 
       document.getElementById('destination')?.addEventListener('change', () => {
@@ -1397,7 +1530,6 @@
         showGlobalStatusBanner(urlRef, 'Payment cancelled — still unpaid');
       }
 
-      // Show "Open App" button when returning from Stripe in browser (not inside APK)
       const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
       if (!isNative && paymentState && urlRef) {
         const banner = document.getElementById('open-app-banner');
