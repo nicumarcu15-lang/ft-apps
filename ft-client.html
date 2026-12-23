@@ -196,7 +196,7 @@
     <form id="booking-form" class="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 space-y-4">
       <div>
         <h2 class="text-lg font-extrabold text-navy-900">Book Your Transfer</h2>
-        <p id="form-subtitle" class="text-xs text-slate-500">Airports, London zones &amp; hospitals</p>
+        <p id="form-subtitle" class="text-xs text-slate-500">Pickup in Folkestone → Drop-off at airport, London, or hospital</p>
       </div>
 
       <!-- Direction Switch Button -->
@@ -211,18 +211,41 @@
 
       <div id="error-box" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"></div>
 
-      <div>
-        <label id="dest-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Destination *</label>
-        <select id="destination" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-navy-900 outline-none focus:ring-2 focus:ring-gold-500">
-          <option value="">Loading fares...</option>
-        </select>
+      <!-- Route Section A (Pickup in To Folkestone / Address in From Folkestone) -->
+      <div id="section-airport" class="space-y-2.5 rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
+        <div id="airport-section-badge" class="text-[10px] font-black uppercase tracking-wider text-navy-900">Drop-off</div>
+        <div>
+          <label id="dest-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Drop-off Airport / Destination *</label>
+          <select id="destination" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-navy-900 outline-none focus:ring-2 focus:ring-gold-500">
+            <option value="">Loading fares...</option>
+          </select>
+        </div>
+
+        <div id="terminal-wrap">
+          <label id="terminal-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Airport Terminal *</label>
+          <select id="terminal" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-navy-900 outline-none focus:ring-2 focus:ring-gold-500">
+            <option value="">Select Terminal *</option>
+          </select>
+        </div>
       </div>
 
-      <div id="terminal-wrap">
-        <label id="terminal-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Airport Terminal *</label>
-        <select id="terminal" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-navy-900 outline-none focus:ring-2 focus:ring-gold-500">
-          <option value="">Select Terminal *</option>
-        </select>
+      <!-- Route Section B (Address in Folkestone) -->
+      <div id="section-address" class="space-y-2.5 rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
+        <div id="address-section-badge" class="text-[10px] font-black uppercase tracking-wider text-navy-900">Pickup</div>
+        <div>
+          <label id="address-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Pickup Street Address *</label>
+          <input type="text" id="pickup_address" required placeholder="e.g. 24 Sandgate Road" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-gold-500">
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label id="city-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Pickup City / Town *</label>
+            <input type="text" id="pickup_city" required value="Folkestone" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-gold-500">
+          </div>
+          <div>
+            <label id="postcode-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Pickup Postcode *</label>
+            <input type="text" id="pickup_postcode" required placeholder="CT20 1DP" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm uppercase outline-none focus:ring-2 focus:ring-gold-500">
+          </div>
+        </div>
       </div>
 
       <div class="bg-navy-900 text-white rounded-2xl p-4 space-y-2">
@@ -234,23 +257,6 @@
           <div id="total-price" class="text-2xl font-black text-white whitespace-nowrap ml-3">£0</div>
         </div>
         <div id="fees-list" class="hidden pt-2 border-t border-white/10 text-[11px] text-slate-200 space-y-1"></div>
-      </div>
-
-      <div class="space-y-2.5 pt-1">
-        <div>
-          <label id="address-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Pickup Street Address *</label>
-          <input type="text" id="pickup_address" required placeholder="e.g. 24 Sandgate Road" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-gold-500">
-        </div>
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label id="city-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">City / Town *</label>
-            <input type="text" id="pickup_city" required value="Folkestone" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-gold-500">
-          </div>
-          <div>
-            <label id="postcode-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Postcode *</label>
-            <input type="text" id="pickup_postcode" required placeholder="CT20 1DP" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm uppercase outline-none focus:ring-2 focus:ring-gold-500">
-          </div>
-        </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2.5">
@@ -515,7 +521,23 @@
         }
       }
 
+      // Reorder Pickup / Drop-off sections so literal Pickup is always first
+      const secAirport = document.getElementById('section-airport');
+      const secAddress = document.getElementById('section-address');
+      const errorBox = document.getElementById('error-box');
+      if (secAirport && secAddress && errorBox && errorBox.parentNode) {
+        if (bookingDirection === 'to_folkestone') {
+          errorBox.after(secAirport);
+          secAirport.after(secAddress);
+        } else {
+          errorBox.after(secAddress);
+          secAddress.after(secAirport);
+        }
+      }
+
       const subtitle = document.getElementById('form-subtitle');
+      const airportBadge = document.getElementById('airport-section-badge');
+      const addressBadge = document.getElementById('address-section-badge');
       const destLabel = document.getElementById('dest-label');
       const terminalLabel = document.getElementById('terminal-label');
       const addrLabel = document.getElementById('address-label');
@@ -534,10 +556,12 @@
       const airportSelected = isAirportFare(code, fare);
 
       if (bookingDirection === 'to_folkestone') {
-        if (subtitle) subtitle.textContent = 'Pickup from airport, London zone, or hospital to Folkestone';
-        if (destLabel) destLabel.textContent = 'Pickup Location / Destination *';
+        if (subtitle) subtitle.textContent = 'Pickup at airport, London, or hospital → Drop-off in Folkestone';
+        if (airportBadge) airportBadge.textContent = 'Pickup';
+        if (addressBadge) addressBadge.textContent = 'Drop-off';
+        if (destLabel) destLabel.textContent = 'Pickup Airport / Location *';
         if (terminalLabel) terminalLabel.textContent = 'Arrival Terminal *';
-        if (addrLabel) addrLabel.textContent = 'Drop-off Street Address (Folkestone / Area) *';
+        if (addrLabel) addrLabel.textContent = 'Drop-off Street Address (Folkestone) *';
         if (cityLabel) cityLabel.textContent = 'Drop-off City / Town *';
         if (postcodeLabel) postcodeLabel.textContent = 'Drop-off Postcode *';
         if (dateLabel) dateLabel.textContent = airportSelected ? 'Flight Landing Date *' : 'Pickup Date *';
@@ -555,12 +579,14 @@
         }
         policyNote?.classList.toggle('hidden', !airportSelected);
       } else {
-        if (subtitle) subtitle.textContent = 'Airports, London zones & hospitals';
-        if (destLabel) destLabel.textContent = 'Destination *';
+        if (subtitle) subtitle.textContent = 'Pickup in Folkestone → Drop-off at airport, London, or hospital';
+        if (addressBadge) addressBadge.textContent = 'Pickup';
+        if (airportBadge) airportBadge.textContent = 'Drop-off';
+        if (destLabel) destLabel.textContent = 'Drop-off Airport / Destination *';
         if (terminalLabel) terminalLabel.textContent = 'Airport Terminal *';
-        if (addrLabel) addrLabel.textContent = 'Pickup Street Address *';
-        if (cityLabel) cityLabel.textContent = 'City / Town *';
-        if (postcodeLabel) postcodeLabel.textContent = 'Postcode *';
+        if (addrLabel) addrLabel.textContent = 'Pickup Street Address (Folkestone) *';
+        if (cityLabel) cityLabel.textContent = 'Pickup City / Town *';
+        if (postcodeLabel) postcodeLabel.textContent = 'Pickup Postcode *';
         if (dateLabel) dateLabel.textContent = 'Pickup Date *';
         if (timeLabel) timeLabel.textContent = 'Pickup Time *';
         if (timeHint) timeHint.textContent = 'Online bookings require at least 12 hours advance notice.';
