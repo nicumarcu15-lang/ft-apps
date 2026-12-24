@@ -212,7 +212,7 @@
           Your booking has been accepted. Complete card payment via Stripe to confirm your driver.
         </p>
         <p class="text-[10px] text-slate-600 leading-snug">
-          Free cancellation up to <strong>12 hours</strong> before pickup (100% refund). Within 12 hours, a <strong>50% refund</strong> applies subject to operator review.
+          Free cancellation up to <strong>6 hours</strong> before pickup (100% refund). Within 6 hours, a <strong>50% refund</strong> applies subject to operator review.
         </p>
         <div id="stripe-pay-error" class="hidden text-[11px] font-semibold text-red-700"></div>
         <button type="button" id="stripe-pay-btn" onclick="startStripeCheckout()" class="w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-extrabold text-sm shadow transition">
@@ -220,7 +220,7 @@
         </button>
       </div>
 
-      <!-- Cancel Booking Box (12h self-cancel rule) -->
+      <!-- Cancel Booking Box (6h self-cancel rule) -->
       <div id="cancel-booking-wrap" class="hidden rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
         <button type="button" id="cancel-booking-btn" onclick="handleClientCancelBooking()" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition">
           Cancel Booking
@@ -354,7 +354,7 @@
         Confirm Booking
       </button>
       <p id="payment-policy-note" class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-semibold text-center">
-        Card payment via Stripe is required after operator acceptance. Free cancellation up to 12 hours before pickup (100% refund); within 12 hours, 50% refund applies subject to review.
+        Card payment via Stripe is required after operator acceptance. Free cancellation up to 6 hours before pickup (100% refund); within 6 hours, 50% refund applies subject to review.
       </p>
     </form>
   </main>
@@ -366,7 +366,7 @@
     const DARTFORD_FEE_GBP = 7;
     const CONGESTION_CHARGE_GBP = 18;
     const MIN_ADVANCE_MS = 12 * 60 * 60 * 1000;
-    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+    const FREE_CANCEL_MS = 6 * 60 * 60 * 1000;
     const LONDON_ZONES_WITH_DARTFORD = new Set(['LON_C', 'LON_N', 'LON_E']);
     const LONDON_CONGESTION_ZONES = new Set(['LON_C']);
 
@@ -557,7 +557,7 @@
       }
       const diffMs = pickupMs - Date.now();
       return {
-        canSelfCancel: diffMs >= TWELVE_HOURS_MS,
+        canSelfCancel: diffMs >= FREE_CANCEL_MS,
         hoursLeft: diffMs / (60 * 60 * 1000)
       };
     }
@@ -583,15 +583,15 @@
         btn.className = 'w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition';
         btn.textContent = 'Cancel Booking (Free · 100% Refund)';
         infoEl.textContent = isPaid
-          ? 'More than 12 hours before pickup: eligible for 100% Stripe refund.'
-          : 'More than 12 hours before pickup: free cancellation.';
+          ? 'More than 6 hours before pickup: eligible for 100% Stripe refund.'
+          : 'More than 6 hours before pickup: free cancellation.';
       } else {
         btn.disabled = true;
         btn.className = 'w-full py-3 rounded-xl bg-slate-200 text-slate-600 font-bold text-sm cursor-not-allowed';
-        btn.textContent = 'Self-Cancel Locked (< 12h)';
+        btn.textContent = 'Self-Cancel Locked (< 6h)';
         infoEl.textContent = isPaid
-          ? 'Within 12 hours of pickup: 50% refund applies. Contact WhatsApp support for manual review.'
-          : 'Within 12 hours of pickup: 50% cancellation rule applies. Contact WhatsApp support.';
+          ? 'Within 6 hours of pickup: 50% refund applies. Contact WhatsApp support for manual review.'
+          : 'Within 6 hours of pickup: 50% cancellation rule applies. Contact WhatsApp support.';
       }
     }
 
@@ -601,11 +601,11 @@
 
       const win = getCancellationWindowInfo(booking);
       if (!win.canSelfCancel) {
-        alert('Free self-cancellation closes 12 hours before pickup. Within 12 hours, a 50% refund rule applies — please contact support on WhatsApp.');
+        alert('Free self-cancellation closes 6 hours before pickup. Within 6 hours, a 50% refund rule applies — please contact support on WhatsApp.');
         return;
       }
 
-      const confirmed = confirm(`Cancel ${booking.ref}? You are more than 12 hours before pickup (eligible for 100% refund).`);
+      const confirmed = confirm(`Cancel ${booking.ref}? You are more than 6 hours before pickup (eligible for 100% refund).`);
       if (!confirmed) return;
 
       const btn = document.getElementById('cancel-booking-btn');
@@ -618,7 +618,7 @@
         const res = await fetch(`${API_BASE}/api/bookings/${encodeURIComponent(booking.ref)}/cancel`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: 'client_cancelled_over_12h' })
+          body: JSON.stringify({ reason: 'client_cancelled_over_6h' })
         });
         const data = await res.json();
         if (!res.ok || !data?.ok) {
