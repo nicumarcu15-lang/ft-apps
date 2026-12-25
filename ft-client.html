@@ -1549,14 +1549,25 @@
         document.getElementById('track-res-msg').textContent = STATUS_MESSAGES[currentStatus] || '';
 
         const isToFolkestone = String(booking.pickup_address || '').includes('[TO FOLKESTONE]') || booking.direction === 'to_folkestone';
-        const dirText = isToFolkestone ? 'To Folkestone' : 'From Folkestone';
+        const cleanAddress = String(booking.pickup_address || '').replace(/^\[TO FOLKESTONE\]\s*/i, '').trim();
+        const fullAddress = [cleanAddress, booking.pickup_city || '', booking.pickup_postcode || ''].filter(Boolean).join(', ') || '-';
+        const cleanTerminal = String(booking.terminal || '').replace(/^PICKUP\s*\((.+)\)$/i, '$1').trim();
+        const zoneOrAirport = `${booking.destination_name || booking.destination_code || '-'}${cleanTerminal && cleanTerminal !== 'N/A' ? ` (${cleanTerminal})` : ''}`;
+
+        const pickupValue = isToFolkestone ? zoneOrAirport : fullAddress;
+        const dropoffValue = isToFolkestone ? fullAddress : zoneOrAirport;
 
         document.getElementById('track-res-details').innerHTML = `
-          <div><strong>Direction:</strong> ${dirText}</div>
-          <div><strong>Destination / Airport:</strong> ${booking.destination_name || booking.destination_code || '-'} (${booking.terminal || 'N/A'})</div>
-          <div><strong>Address:</strong> ${booking.pickup_address || '-'}, ${booking.pickup_postcode || ''}</div>
-          ${booking.flight_number ? `<div><strong>Flight:</strong> ${booking.flight_number}</div>` : ''}
-          <div><strong>Total:</strong> ${formatGBP(booking.total_price)}</div>
+          <div class="rounded-xl bg-white border border-slate-200 p-2.5">
+            <div class="text-[10px] font-black uppercase tracking-wider text-emerald-700">Pickup</div>
+            <div class="font-semibold text-navy-900 mt-0.5">${pickupValue}</div>
+          </div>
+          <div class="rounded-xl bg-white border border-slate-200 p-2.5 mt-2">
+            <div class="text-[10px] font-black uppercase tracking-wider text-blue-700">Drop-off</div>
+            <div class="font-semibold text-navy-900 mt-0.5">${dropoffValue}</div>
+          </div>
+          ${booking.flight_number ? `<div class="pt-2"><strong>Flight:</strong> ${booking.flight_number}</div>` : ''}
+          <div class="pt-1"><strong>Total:</strong> ${formatGBP(booking.total_price)}</div>
         `;
         resBox?.classList.remove('hidden');
         renderStripePaymentBox(booking);
