@@ -104,16 +104,29 @@
       return job?.direction === 'to_folkestone' || String(job?.pickup_address || '').includes('[TO FOLKESTONE]');
     }
 
+    function parseZoneAddressFromRaw(rawAddress) {
+      const text = String(rawAddress || '');
+      const match = text.match(/\[LON_ZONE:\s*([^\]]+)\]/i);
+      const zoneAddress = match ? match[1].trim() : '';
+      const cleaned = text
+        .replace(/\[TO FOLKESTONE\]\s*/i, '')
+        .replace(/\[LON_ZONE:\s*[^\]]+\]\s*/i, '')
+        .trim();
+      return { zoneAddress, cleaned };
+    }
+
     function getCleanAddress(job) {
-      const raw = String(job?.pickup_address || '').replace(/^\[TO FOLKESTONE\]\s*/i, '').trim();
-      return [raw, job?.pickup_city || 'Folkestone', job?.pickup_postcode, 'UK'].filter(Boolean).join(', ');
+      const { cleaned } = parseZoneAddressFromRaw(job?.pickup_address);
+      return [cleaned, job?.pickup_city || 'Folkestone', job?.pickup_postcode, 'UK'].filter(Boolean).join(', ');
     }
 
     function getZoneOrAirportLabel(job) {
       const dest = job?.destination_name || job?.destination_code || '';
       const rawTerm = String(job?.terminal || '').replace(/^PICKUP\s*\((.+)\)$/i, '$1').trim();
-      const term = rawTerm && rawTerm !== 'N/A' ? rawTerm : '';
-      return [dest, term, 'UK'].filter(Boolean).join(' ');
+      const term = rawTerm && rawTerm !== 'N/A' ? ` (${rawTerm})` : '';
+      const { zoneAddress } = parseZoneAddressFromRaw(job?.pickup_address);
+      const zonePart = zoneAddress ? ` — ${zoneAddress}` : '';
+      return `${dest}${term}${zonePart}, UK`.replace(/^,\s*/, '');
     }
 
     function getPickupDisplay(job) {
