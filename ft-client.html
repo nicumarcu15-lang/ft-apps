@@ -277,6 +277,24 @@
             <option value="">Select Terminal *</option>
           </select>
         </div>
+
+        <!-- Manual Full Address for London / Non-Airport, Non-Hospital Zones -->
+        <div id="zone-address-wrap" class="hidden space-y-2 pt-2.5 mt-1 border-t border-slate-200">
+          <div>
+            <label id="zone-address-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">London Street Address *</label>
+            <input type="text" id="zone_street_address" placeholder="e.g. 10 Downing Street" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-gold-500">
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label id="zone-city-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Area / Borough *</label>
+              <input type="text" id="zone_city" placeholder="e.g. Stratford" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-gold-500">
+            </div>
+            <div>
+              <label id="zone-postcode-label" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">London Postcode *</label>
+              <input type="text" id="zone_postcode" placeholder="e.g. E20 1EJ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm uppercase outline-none focus:ring-2 focus:ring-gold-500">
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Route Section B -->
@@ -374,6 +392,7 @@
     const FREE_CANCEL_MS = 6 * 60 * 60 * 1000;
     const LONDON_ZONES_WITH_DARTFORD = new Set(['LON_C', 'LON_N', 'LON_E']);
     const LONDON_CONGESTION_ZONES = new Set(['LON_C']);
+    const HOSPITAL_CODES = new Set(['WHH', 'BHD', 'KCH']);
 
     const FALLBACK_FARES = [
       { code: 'LON_S', category: 'london', name: 'London South', estate_fare: 100, dropoff_fee: 0, dartford_fee: 0 },
@@ -459,6 +478,29 @@
 
     function isAirportFare(code, fare) {
       return getTerminalsForFare(code, fare).length > 0;
+    }
+
+    function isHospitalFare(code, fare) {
+      const upperCode = String(code || '').trim().toUpperCase();
+      const cat = String(fare?.category || '').trim().toLowerCase();
+      const name = String(fare?.name || '').toLowerCase();
+      return cat === 'hospital' || HOSPITAL_CODES.has(upperCode) || name.includes('hospital');
+    }
+
+    function requiresManualZoneAddress(code, fare) {
+      if (!code && !fare) return false;
+      return !isAirportFare(code, fare) && !isHospitalFare(code, fare);
+    }
+
+    function parseZoneAddressFromRaw(rawAddress) {
+      const text = String(rawAddress || '');
+      const match = text.match(/\[LON_ZONE:\s*([^\]]+)\]/i);
+      const zoneAddress = match ? match[1].trim() : '';
+      const cleaned = text
+        .replace(/\[TO FOLKESTONE\]\s*/i, '')
+        .replace(/\[LON_ZONE:\s*[^\]]+\]\s*/i, '')
+        .trim();
+      return { zoneAddress, cleaned };
     }
 
     // Stripe card payment required for ALL bookings (both directions) for no-show protection
@@ -650,11 +692,12 @@
 
       const cleanRef = String(booking.ref).trim().toUpperCase();
       const isToFolkestone = String(booking.pickup_address || '').includes('[TO FOLKESTONE]') || booking.direction === 'to_folkestone';
-      const rawAddress = String(booking.pickup_address || '').replace(/^\[TO FOLKESTONE\]\s*/i, '').trim();
-      const destLabel = `${booking.destination_name || booking.destination_code || '-'}${booking.terminal && booking.terminal !== 'N/A' ? ` (${booking.terminal})` : ''}`;
-      const route = isToFolkestone
-        ? `${destLabel} → ${rawAddress}`
-        : `${rawAddress} → ${destLabel}`;
+      const { zoneAddress, cleaned } = parseZoneAddressFromRaw(booking.pickup_address);
+      const fullAddress = [cleaned, booking.pickup_city || '', booking.pickup_postcode || ''].filter(Boolean).join(', ') || '-';
+      const cleanTerminal = String(booking.terminal || '').replace(/^PICKUP\s*\((.+)\)$/i, '$1').trim();
+      const zoneBase = `${booking.destination_name || booking.destination_code || '-'}${cleanTerminal && cleanTerminal !== 'N/A' ? ` (${cleanTerminal})` : ''}`;
+      const zoneLabel = zoneAddress ? `${zoneBase} — ${zoneAddress}` : zoneBase;
+      const route = isToFolkestone ? `${zoneLabel} → ${fullAddress}` : `${fullAddress} → ${zoneLabel}`;
 
       const item = {
         ref: cleanRef,
@@ -722,6 +765,37 @@
           </div>
         `;
       }).join('');
+    }
+
+    function updateZoneAddressFields(code, fare) {
+      const wrap = document.getElementById('zone-address-wrap');
+      const addrInput = document.getElementById('zone_street_address');
+      const cityInput = document.getElementById('zone_city');
+      const pcInput = document.getElementById('zone_postcode');
+      const addrLabel = document.getElementById('zone-address-label');
+      const cityLabel = document.getElementById('zone-city-label');
+      const pcLabel = document.getElementById('zone-postcode-label');
+      if (!wrap || !addrInput || !cityInput || !pcInput) return;
+
+      const needsManual = requiresManualZoneAddress(code, fare);
+      if (needsManual) {
+        wrap.classList.remove('hidden');
+        addrInput.required = true;
+        cityInput.required = true;
+        pcInput.required = true;
+        const sideLabel = bookingDirection === 'to_folkestone' ? 'Pickup' : 'Drop-off';
+        if (addrLabel) addrLabel.textContent = `${fare?.name || 'London'} ${sideLabel} Street Address *`;
+        if (cityLabel) cityLabel.textContent = `Area / Borough *`;
+        if (pcLabel) pcLabel.textContent = `${fare?.name || 'London'} Postcode *`;
+      } else {
+        wrap.classList.add('hidden');
+        addrInput.required = false;
+        cityInput.required = false;
+        pcInput.required = false;
+        addrInput.value = '';
+        cityInput.value = '';
+        pcInput.value = '';
+      }
     }
 
     function setDirection(dir) {
@@ -816,6 +890,7 @@
 
       policyNote?.classList.remove('hidden');
       updateTerminalOptions(code);
+      updateZoneAddressFields(code, fare);
       refreshDestinationOptionLabels();
       updatePriceBox();
     }
@@ -1278,11 +1353,27 @@
         }
       }
 
+      let zoneFull = '';
+      if (requiresManualZoneAddress(destCode, fare)) {
+        const zoneAddr = document.getElementById('zone_street_address')?.value.trim() || '';
+        const zoneCity = document.getElementById('zone_city')?.value.trim() || '';
+        const zonePc = document.getElementById('zone_postcode')?.value.trim().toUpperCase() || '';
+        if (!zoneAddr || !zoneCity || !zonePc) {
+          return showError(`Please enter street address, area/borough, and postcode for ${fare.name}.`);
+        }
+        zoneFull = `${zoneAddr}, ${zoneCity}, ${zonePc}`;
+      }
+
       const pickupIso = pickupDateObj.toISOString();
 
       const rawAddress = document.getElementById('pickup_address').value.trim();
       const rawCity = document.getElementById('pickup_city').value.trim() || 'Folkestone';
       const rawPostcode = document.getElementById('pickup_postcode').value.trim().toUpperCase();
+
+      const prefixes = [];
+      if (isToFolkestone) prefixes.push('[TO FOLKESTONE]');
+      if (zoneFull) prefixes.push(`[LON_ZONE: ${zoneFull}]`);
+      const formattedPickupAddress = prefixes.length ? `${prefixes.join(' ')} ${rawAddress}` : rawAddress;
 
       const payload = {
         customer_name: document.getElementById('customer_name').value.trim(),
@@ -1292,7 +1383,7 @@
         payment_required: true,
         payment_status: 'unpaid',
         meet_and_greet_fee: calc.meetAndGreet,
-        pickup_address: isToFolkestone ? `[TO FOLKESTONE] ${rawAddress}` : rawAddress,
+        pickup_address: formattedPickupAddress,
         pickup_city: rawCity,
         pickup_postcode: rawPostcode,
         destination_code: destCode,
@@ -1320,9 +1411,11 @@
         saveBookingRef(data.ref, fare.name);
         await registerPushToken(data.ref);
 
+        const zoneDesc = `${fare.name}${calc.airport ? ` (${terminalVal})` : ''}${zoneFull ? ` — ${zoneFull}` : ''}`;
+        const folkestoneDesc = `${rawAddress}, ${rawCity}, ${rawPostcode}`;
         const routeText = isToFolkestone
-          ? `${fare.name}${calc.airport ? ` (${terminalVal})` : ''} -> ${rawAddress} (${rawPostcode})`
-          : `${rawAddress} (${rawPostcode}) -> ${fare.name}${calc.airport ? ` (${terminalVal})` : ''}`;
+          ? `${zoneDesc} -> ${folkestoneDesc}`
+          : `${folkestoneDesc} -> ${zoneDesc}`;
 
         const waText = encodeURIComponent(
           `Booking ${data.ref}: ${payload.customer_name}, ${routeText}, ${pickupDate} ${pickupTime}${flightVal ? `, Flight ${flightVal}` : ''}${calc.meetAndGreet ? ', incl. £14 Meet & Greet' : ''}, Total ${formatGBP(data.total_price)}`
@@ -1463,6 +1556,7 @@
       document.getElementById('pickup_city').value = 'Folkestone';
       setDirection('from_folkestone');
       updateTerminalOptions('');
+      updateZoneAddressFields('', null);
       updatePriceBox();
       setMinPickupDateTime();
       clearError();
@@ -1549,10 +1643,11 @@
         document.getElementById('track-res-msg').textContent = STATUS_MESSAGES[currentStatus] || '';
 
         const isToFolkestone = String(booking.pickup_address || '').includes('[TO FOLKESTONE]') || booking.direction === 'to_folkestone';
-        const cleanAddress = String(booking.pickup_address || '').replace(/^\[TO FOLKESTONE\]\s*/i, '').trim();
-        const fullAddress = [cleanAddress, booking.pickup_city || '', booking.pickup_postcode || ''].filter(Boolean).join(', ') || '-';
+        const { zoneAddress, cleaned } = parseZoneAddressFromRaw(booking.pickup_address);
+        const fullAddress = [cleaned, booking.pickup_city || '', booking.pickup_postcode || ''].filter(Boolean).join(', ') || '-';
         const cleanTerminal = String(booking.terminal || '').replace(/^PICKUP\s*\((.+)\)$/i, '$1').trim();
-        const zoneOrAirport = `${booking.destination_name || booking.destination_code || '-'}${cleanTerminal && cleanTerminal !== 'N/A' ? ` (${cleanTerminal})` : ''}`;
+        const zoneBase = `${booking.destination_name || booking.destination_code || '-'}${cleanTerminal && cleanTerminal !== 'N/A' ? ` (${cleanTerminal})` : ''}`;
+        const zoneOrAirport = zoneAddress ? `${zoneBase} — ${zoneAddress}` : zoneBase;
 
         const pickupValue = isToFolkestone ? zoneOrAirport : fullAddress;
         const dropoffValue = isToFolkestone ? fullAddress : zoneOrAirport;
