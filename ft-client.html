@@ -604,7 +604,9 @@
         return;
       }
 
-      const confirmed = confirm(`Cancel ${booking.ref}? You are more than 6 hours before pickup (eligible for 100% refund).`);
+      const confirmed = confirm(
+        `Cancel ${booking.ref}? More than 6 hours before pickup: 100% refund. Within 6 hours of pickup: no refund (0%).`
+      );
       if (!confirmed) return;
 
       const menuBtn = document.getElementById('menu-cancel-btn');
