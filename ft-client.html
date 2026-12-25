@@ -65,6 +65,11 @@
         <span>Privacy Policy</span>
       </a>
 
+      <a href="https://nicumarcu15-lang.github.io/ft-apps/terms.html" target="_blank" rel="noopener" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-bold text-navy-900 hover:bg-slate-100 transition">
+        <span>📄</span>
+        <span>Terms &amp; Conditions</span>
+      </a>
+
       <button type="button" id="menu-cancel-btn" onclick="openCancelFromMenu()" class="hidden w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-bold text-rose-700 hover:bg-rose-50 transition">
         <span>✖️</span>
         <span>Cancel Current Booking</span>
@@ -220,7 +225,7 @@
           Your booking has been accepted. Complete card payment via Stripe to confirm your driver.
         </p>
         <p class="text-[10px] text-slate-600 leading-snug">
-          Free cancellation up to <strong>6 hours</strong> before pickup (100% refund). Within 6 hours, a <strong>50% refund</strong> applies subject to operator review.
+          Free cancellation up to <strong>6 hours</strong> before pickup (100% refund). Cancellations within <strong>6 hours</strong> of pickup are <strong>non-refundable (0% refund)</strong>.
         </p>
         <div id="stripe-pay-error" class="hidden text-[11px] font-semibold text-red-700"></div>
         <button type="button" id="stripe-pay-btn" onclick="startStripeCheckout()" class="w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-extrabold text-sm shadow transition">
@@ -354,7 +359,7 @@
         Confirm Booking
       </button>
       <p id="payment-policy-note" class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-semibold text-center">
-        Card payment via Stripe is required after operator acceptance. Free cancellation up to 6 hours before pickup (100% refund); within 6 hours, 50% refund applies subject to review.
+        Card payment via Stripe is required after operator acceptance. Free cancellation up to 6 hours before pickup (100% refund). Within 6 hours of pickup: no refund (0%).
       </p>
     </form>
   </main>
@@ -581,7 +586,7 @@
       const win = getCancellationWindowInfo(booking);
       menuBtn.innerHTML = win.canSelfCancel
         ? '<span>✖️</span><span>Cancel Booking (Free)</span>'
-        : '<span>🔒</span><span>Cancel Locked (&lt; 6h)</span>';
+        : '<span>🔒</span><span>Cancel Locked (&lt; 6h · 0% Refund)</span>';
     }
 
     function openCancelFromMenu() {
@@ -595,7 +600,7 @@
 
       const win = getCancellationWindowInfo(booking);
       if (!win.canSelfCancel) {
-        alert('Free self-cancellation closes 6 hours before pickup. Within 6 hours, a 50% refund rule applies — please contact support on WhatsApp.');
+        alert('Free self-cancellation closes 6 hours before pickup. Cancellations within 6 hours are non-refundable (0% refund).');
         return;
       }
 
