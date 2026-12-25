@@ -65,6 +65,11 @@
         <span>Privacy Policy</span>
       </a>
 
+      <button type="button" id="menu-cancel-btn" onclick="openCancelFromMenu()" class="hidden w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-bold text-rose-700 hover:bg-rose-50 transition">
+        <span>✖️</span>
+        <span>Cancel Current Booking</span>
+      </button>
+
       <div class="pt-3 mt-3 border-t border-slate-100 px-3.5">
         <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">Recent Bookings</div>
         <div id="menu-bookings-list" class="space-y-1.5">
@@ -200,6 +205,9 @@
         </div>
         <div id="track-res-msg" class="text-[11px] font-semibold text-slate-600 pt-1"></div>
         <div id="track-res-details" class="space-y-1 pt-2 border-t border-slate-200 text-slate-700"></div>
+        <div class="pt-2 border-t border-slate-200 text-[10px] text-slate-500">
+          Need to cancel? Open the menu (☰) to manage your booking.
+        </div>
       </div>
 
       <!-- Stripe Payment Box for ALL Bookings -->
@@ -218,14 +226,6 @@
         <button type="button" id="stripe-pay-btn" onclick="startStripeCheckout()" class="w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-extrabold text-sm shadow transition">
           💳 Pay Now with Card (Stripe)
         </button>
-      </div>
-
-      <!-- Cancel Booking Box (6h self-cancel rule) -->
-      <div id="cancel-booking-wrap" class="hidden rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
-        <button type="button" id="cancel-booking-btn" onclick="handleClientCancelBooking()" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition">
-          Cancel Booking
-        </button>
-        <p id="cancel-policy-status" class="text-[11px] text-slate-600 text-center leading-snug"></p>
       </div>
 
       <a id="track-wa-link" href="#" target="_blank" rel="noopener" class="hidden w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm text-center">
@@ -563,36 +563,30 @@
     }
 
     function renderCancelBookingBox(booking) {
-      const wrap = document.getElementById('cancel-booking-wrap');
-      const btn = document.getElementById('cancel-booking-btn');
-      const infoEl = document.getElementById('cancel-policy-status');
-      if (!wrap || !btn || !infoEl || !booking) return;
+      const menuBtn = document.getElementById('menu-cancel-btn');
+      if (!menuBtn) return;
 
-      const status = String(booking.status || 'Pending');
-      if (status === 'Cancelled' || status === 'Completed' || status === 'Passenger on Board') {
-        wrap.classList.add('hidden');
+      if (!booking) {
+        menuBtn.classList.add('hidden');
         return;
       }
 
-      wrap.classList.remove('hidden');
-      const win = getCancellationWindowInfo(booking);
-      const isPaid = String(booking.payment_status || '').toLowerCase() === 'paid';
-
-      if (win.canSelfCancel) {
-        btn.disabled = false;
-        btn.className = 'w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition';
-        btn.textContent = 'Cancel Booking (Free · 100% Refund)';
-        infoEl.textContent = isPaid
-          ? 'More than 6 hours before pickup: eligible for 100% Stripe refund.'
-          : 'More than 6 hours before pickup: free cancellation.';
-      } else {
-        btn.disabled = true;
-        btn.className = 'w-full py-3 rounded-xl bg-slate-200 text-slate-600 font-bold text-sm cursor-not-allowed';
-        btn.textContent = 'Self-Cancel Locked (< 6h)';
-        infoEl.textContent = isPaid
-          ? 'Within 6 hours of pickup: 50% refund applies. Contact WhatsApp support for manual review.'
-          : 'Within 6 hours of pickup: 50% cancellation rule applies. Contact WhatsApp support.';
+      const status = String(booking.status || 'Pending');
+      if (status === 'Cancelled' || status === 'Completed' || status === 'Passenger on Board') {
+        menuBtn.classList.add('hidden');
+        return;
       }
+
+      menuBtn.classList.remove('hidden');
+      const win = getCancellationWindowInfo(booking);
+      menuBtn.innerHTML = win.canSelfCancel
+        ? '<span>✖️</span><span>Cancel Booking (Free)</span>'
+        : '<span>🔒</span><span>Cancel Locked (&lt; 6h)</span>';
+    }
+
+    function openCancelFromMenu() {
+      closeSideMenu();
+      handleClientCancelBooking();
     }
 
     async function handleClientCancelBooking() {
@@ -608,10 +602,10 @@
       const confirmed = confirm(`Cancel ${booking.ref}? You are more than 6 hours before pickup (eligible for 100% refund).`);
       if (!confirmed) return;
 
-      const btn = document.getElementById('cancel-booking-btn');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Cancelling...';
+      const menuBtn = document.getElementById('menu-cancel-btn');
+      if (menuBtn) {
+        menuBtn.disabled = true;
+        menuBtn.innerHTML = '<span>⏳</span><span>Cancelling...</span>';
       }
 
       try {
@@ -628,6 +622,8 @@
       } catch (err) {
         alert(err.message || 'Cancellation failed.');
         renderCancelBookingBox(booking);
+      } finally {
+        if (menuBtn) menuBtn.disabled = false;
       }
     }
 
@@ -822,6 +818,7 @@
       document.getElementById('side-menu')?.classList.remove('-translate-x-full');
       updateHistoryCountBadge();
       renderMyBookingsBar();
+      renderCancelBookingBox(currentTrackedBooking);
     }
 
     function closeSideMenu() {
@@ -1497,7 +1494,8 @@
           }
           resBox?.classList.add('hidden');
           document.getElementById('stripe-payment-box')?.classList.add('hidden');
-          document.getElementById('cancel-booking-wrap')?.classList.add('hidden');
+          currentTrackedBooking = null;
+          renderCancelBookingBox(null);
           return;
         }
 
